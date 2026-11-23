@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 void main() {
@@ -12,8 +11,7 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp>
-    with TickerProviderStateMixin {
+class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
   bool _isDarkMode = true;
   int _selectedIndex = 0;
 
@@ -33,24 +31,12 @@ class _MyAppState extends State<MyApp>
       duration: const Duration(milliseconds: 2200),
     )..repeat(reverse: true);
 
-    _floatAnimation = Tween<double>(
-      begin: -4,
-      end: 4,
-    ).animate(
-      CurvedAnimation(
-        parent: _animationController,
-        curve: Curves.easeInOut,
-      ),
+    _floatAnimation = Tween<double>(begin: -4, end: 4).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
     );
 
-    _scaleAnimation = Tween<double>(
-      begin: 0.96,
-      end: 1.05,
-    ).animate(
-      CurvedAnimation(
-        parent: _animationController,
-        curve: Curves.easeInOut,
-      ),
+    _scaleAnimation = Tween<double>(begin: 0.96, end: 1.05).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
     );
 
     // Continuously rotating clock animation
@@ -88,17 +74,14 @@ class _MyAppState extends State<MyApp>
     super.dispose();
   }
 
-  Color get _backgroundColor => _isDarkMode
-      ? const Color(0xFF101D40)
-      : const Color(0xFFADD8F0);
+  Color get _backgroundColor =>
+      _isDarkMode ? const Color(0xFF101D40) : const Color(0xFFADD8F0);
 
-  Color get _activeColor => _isDarkMode
-      ? const Color(0xFF64D8FF)
-      : const Color(0xFF075B9A);
+  Color get _activeColor =>
+      _isDarkMode ? const Color(0xFF64D8FF) : const Color(0xFF075B9A);
 
-  Color get _inactiveColor => _isDarkMode
-      ? Colors.white60
-      : const Color(0xFF53677F);
+  Color get _inactiveColor =>
+      _isDarkMode ? Colors.white60 : const Color(0xFF53677F);
 
   @override
   Widget build(BuildContext context) {
@@ -115,25 +98,83 @@ class _MyAppState extends State<MyApp>
           child: SafeArea(
             child: Stack(
               children: [
+                // TOP LEFT: PROJECT HEADER
+                Positioned(
+                  top: 5,
+                  left: 18,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // PROJECT TITLE
+                      Text(
+                        'Project',
+                        style: TextStyle(
+                          fontSize: 27,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.8,
+                          color: _isDarkMode
+                              ? Colors.white
+                              : const Color(0xFF101D40),
+                        ),
+                      ),
+
+                      const SizedBox(width: 13),
+
+                      // ANIMATED ADD PROJECT BUTTON
+                      GestureDetector(
+                        onTap: () {
+                          // Add new project function will be added later.
+                        },
+                        child: AnimatedBuilder(
+                          animation: _animationController,
+                          builder: (context, child) {
+                            return Transform.scale(
+                              scale: 0.96 + (_animationController.value * 0.08),
+                              child: child,
+                            );
+                          },
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _backgroundColor,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.35),
+                                width: 1,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  blurRadius: 12,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.add_rounded,
+                              size: 27,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
 
                 // Main page content
                 Align(
                   alignment: Alignment.topRight,
                   child: Padding(
-                    padding: const EdgeInsets.only(
-                      top: 0,
-                      right: 5,
-                    ),
+                    padding: const EdgeInsets.only(top: 0, right: 5),
 
                     // Original floating moon animation
                     child: AnimatedBuilder(
                       animation: _animationController,
                       builder: (context, child) {
                         return Transform.translate(
-                          offset: Offset(
-                            0,
-                            _floatAnimation.value,
-                          ),
+                          offset: Offset(0, _floatAnimation.value),
                           child: Transform.scale(
                             scale: _scaleAnimation.value,
                             child: child,
@@ -149,9 +190,7 @@ class _MyAppState extends State<MyApp>
                           color: Colors.white,
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.white.withValues(
-                                alpha: 0.30,
-                              ),
+                              color: Colors.white.withValues(alpha: 0.30),
                               blurRadius: 18,
                               spreadRadius: 3,
                             ),
@@ -214,7 +253,6 @@ class _MyAppState extends State<MyApp>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-
                   // LEFT: TASKS
                   Expanded(
                     child: _buildNavItem(
@@ -266,9 +304,7 @@ class _MyAppState extends State<MyApp>
   }) {
     final bool isSelected = _selectedIndex == index;
 
-    final Color itemColor = isSelected
-        ? _activeColor
-        : _inactiveColor;
+    final Color itemColor = isSelected ? _activeColor : _inactiveColor;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -283,7 +319,6 @@ class _MyAppState extends State<MyApp>
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-
             // Icon area
             SizedBox(
               height: 35,
@@ -292,16 +327,13 @@ class _MyAppState extends State<MyApp>
                 alignment: Alignment.center,
 
                 children: [
-
                   // Rotating clock
                   if (animatedClock)
                     AnimatedBuilder(
                       animation: _clockController,
                       builder: (context, child) {
                         return Transform.rotate(
-                          angle: _clockController.value *
-                              2 *
-                              3.141592653589793,
+                          angle: _clockController.value * 2 * 3.141592653589793,
                           child: child,
                         );
                       },
@@ -311,14 +343,9 @@ class _MyAppState extends State<MyApp>
                         color: itemColor,
                       ),
                     )
-
                   // Normal navigation icons
                   else
-                    Icon(
-                      icon,
-                      size: index == 0 ? 31 : 29,
-                      color: itemColor,
-                    ),
+                    Icon(icon, size: index == 0 ? 31 : 29, color: itemColor),
 
                   // Glowing plus sign beside Tasks
                   if (showPlus)
@@ -329,8 +356,7 @@ class _MyAppState extends State<MyApp>
                         animation: _animationController,
                         builder: (context, child) {
                           return Transform.scale(
-                            scale: 0.90 +
-                                (_animationController.value * 0.18),
+                            scale: 0.90 + (_animationController.value * 0.18),
                             child: child,
                           );
                         },
@@ -344,8 +370,9 @@ class _MyAppState extends State<MyApp>
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFFFFC857)
-                                      .withValues(alpha: 0.65),
+                                  color: const Color(
+                                    0xFFFFC857,
+                                  ).withValues(alpha: 0.65),
                                   blurRadius: 12,
                                   spreadRadius: 2,
                                 ),
@@ -371,9 +398,7 @@ class _MyAppState extends State<MyApp>
               duration: const Duration(milliseconds: 250),
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: isSelected
-                    ? FontWeight.w800
-                    : FontWeight.w600,
+                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                 color: itemColor,
                 letterSpacing: 0.2,
               ),
