@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 void main() {
@@ -11,8 +12,10 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
+class _MyAppState extends State<MyApp>
+    with TickerProviderStateMixin {
   bool _isDarkMode = true;
+  bool _showAccountMenu = false;
   int _selectedIndex = 0;
 
   late AnimationController _animationController;
@@ -25,21 +28,33 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
   void initState() {
     super.initState();
 
-    // Original floating moon animation
+    // Floating animation
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
     )..repeat(reverse: true);
 
-    _floatAnimation = Tween<double>(begin: -4, end: 4).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
+    _floatAnimation = Tween<double>(
+      begin: -4,
+      end: 4,
+    ).animate(
+      CurvedAnimation(
+        parent: _animationController,
+        curve: Curves.easeInOut,
+      ),
     );
 
-    _scaleAnimation = Tween<double>(begin: 0.96, end: 1.05).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
+    _scaleAnimation = Tween<double>(
+      begin: 0.96,
+      end: 1.05,
+    ).animate(
+      CurvedAnimation(
+        parent: _animationController,
+        curve: Curves.easeInOut,
+      ),
     );
 
-    // Continuously rotating clock animation
+    // Rotating clock animation
     _clockController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
@@ -67,6 +82,12 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     );
   }
 
+  void _closeAccountMenu() {
+    setState(() {
+      _showAccountMenu = false;
+    });
+  }
+
   @override
   void dispose() {
     _animationController.dispose();
@@ -74,14 +95,17 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  Color get _backgroundColor =>
-      _isDarkMode ? const Color(0xFF101D40) : const Color(0xFFADD8F0);
+  Color get _backgroundColor => _isDarkMode
+      ? const Color(0xFF101D40)
+      : const Color(0xFFADD8F0);
 
-  Color get _activeColor =>
-      _isDarkMode ? const Color(0xFF64D8FF) : const Color(0xFF075B9A);
+  Color get _activeColor => _isDarkMode
+      ? const Color(0xFF64D8FF)
+      : const Color(0xFF075B9A);
 
-  Color get _inactiveColor =>
-      _isDarkMode ? Colors.white60 : const Color(0xFF53677F);
+  Color get _inactiveColor => _isDarkMode
+      ? Colors.white60
+      : const Color(0xFF53677F);
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +122,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
           child: SafeArea(
             child: Stack(
               children: [
+
                 // TOP LEFT: PROJECT HEADER
                 Positioned(
                   top: 5,
@@ -105,6 +130,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+
                       // PROJECT TITLE
                       Text(
                         'Project',
@@ -120,16 +146,17 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
 
                       const SizedBox(width: 13),
 
-                      // ANIMATED ADD PROJECT BUTTON
+                      // ADD PROJECT BUTTON
                       GestureDetector(
                         onTap: () {
-                          // Add new project function will be added later.
+                          // Add project function later.
                         },
                         child: AnimatedBuilder(
                           animation: _animationController,
                           builder: (context, child) {
                             return Transform.scale(
-                              scale: 0.96 + (_animationController.value * 0.08),
+                              scale: 0.96 +
+                                  (_animationController.value * 0.08),
                               child: child,
                             );
                           },
@@ -140,12 +167,16 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                               shape: BoxShape.circle,
                               color: _backgroundColor,
                               border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.35),
+                                color: Colors.white.withValues(
+                                  alpha: 0.35,
+                                ),
                                 width: 1,
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.white.withValues(alpha: 0.18),
+                                  color: Colors.white.withValues(
+                                    alpha: 0.18,
+                                  ),
                                   blurRadius: 12,
                                   spreadRadius: 1,
                                 ),
@@ -163,25 +194,28 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   ),
                 ),
 
-                // Main page content
+                // TOP RIGHT: THEME BUTTON
                 Align(
                   alignment: Alignment.topRight,
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 0, right: 5),
-
-                    // Original floating moon animation
+                    padding: const EdgeInsets.only(
+                      top: 0,
+                      right: 5,
+                    ),
                     child: AnimatedBuilder(
                       animation: _animationController,
                       builder: (context, child) {
                         return Transform.translate(
-                          offset: Offset(0, _floatAnimation.value),
+                          offset: Offset(
+                            0,
+                            _floatAnimation.value,
+                          ),
                           child: Transform.scale(
                             scale: _scaleAnimation.value,
                             child: child,
                           ),
                         );
                       },
-
                       child: Container(
                         width: 44,
                         height: 44,
@@ -190,13 +224,14 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                           color: Colors.white,
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.white.withValues(alpha: 0.30),
+                              color: Colors.white.withValues(
+                                alpha: 0.30,
+                              ),
                               blurRadius: 18,
                               spreadRadius: 3,
                             ),
                           ],
                         ),
-
                         child: Material(
                           color: Colors.transparent,
                           shape: const CircleBorder(),
@@ -216,12 +251,140 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                     ),
                   ),
                 ),
+
+                // BOTTOM RIGHT: ACCOUNT BUTTON
+                Positioned(
+                  right: 18,
+                  bottom: 22,
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _showAccountMenu = true;
+                      });
+                    },
+                    child: Container(
+                      width: 49,
+                      height: 49,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _isDarkMode
+                            ? const Color(0xFF1D3158)
+                            : const Color(0xFFEAF6FF),
+                        border: Border.all(
+                          color: _activeColor.withValues(
+                            alpha: 0.55,
+                          ),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _activeColor.withValues(
+                              alpha: 0.22,
+                            ),
+                            blurRadius: 16,
+                            spreadRadius: 2,
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.person_outline_rounded,
+                        size: 27,
+                        color: _isDarkMode
+                            ? Colors.white
+                            : const Color(0xFF101D40),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // CENTER ACCOUNT MENU
+                if (_showAccountMenu)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _closeAccountMenu,
+                      child: Container(
+                        color: Colors.black.withValues(
+                          alpha: 0.48,
+                        ),
+                        child: Center(
+                          child: GestureDetector(
+                            onTap: () {},
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(
+                                begin: 0.85,
+                                end: 1.0,
+                              ),
+                              duration: const Duration(
+                                milliseconds: 300,
+                              ),
+                              curve: Curves.easeOutBack,
+                              builder: (context, scale, child) {
+                                return Transform.scale(
+                                  scale: scale,
+                                  child: child,
+                                );
+                              },
+                              child: Container(
+                                width: 290,
+                                padding: const EdgeInsets.all(20),
+                                decoration: BoxDecoration(
+                                  color: _isDarkMode
+                                      ? const Color(0xFF192A4D)
+                                      : const Color(0xFFF5FAFF),
+                                  borderRadius: BorderRadius.circular(
+                                    23,
+                                  ),
+                                  border: Border.all(
+                                    color: _activeColor.withValues(
+                                      alpha: 0.30,
+                                    ),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      blurRadius: 30,
+                                      spreadRadius: 3,
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+
+                                    // PROFILE ROW
+                                    _buildAccountMenuItem(
+                                      icon: Icons.person_outline_rounded,
+                                      title: 'Profile',
+                                      onTap: _closeAccountMenu,
+                                    ),
+
+                                    const SizedBox(height: 10),
+
+                                    // LOGOUT ROW
+                                    _buildAccountMenuItem(
+                                      icon: Icons.logout_rounded,
+                                      title: 'Logout',
+                                      isLogout: true,
+                                      onTap: _closeAccountMenu,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
         ),
 
-        // Bottom navigation bar
+        // BOTTOM NAVIGATION BAR
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
             color: _isDarkMode
@@ -253,7 +416,8 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  // LEFT: TASKS
+
+                  // TASKS
                   Expanded(
                     child: _buildNavItem(
                       index: 0,
@@ -264,7 +428,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                     ),
                   ),
 
-                  // MIDDLE: ON PROGRESS
+                  // ON PROGRESS
                   Expanded(
                     child: _buildNavItem(
                       index: 1,
@@ -275,7 +439,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                     ),
                   ),
 
-                  // RIGHT: COMPLETED
+                  // COMPLETED
                   Expanded(
                     child: _buildNavItem(
                       index: 2,
@@ -293,7 +457,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     );
   }
 
-  // Navigation item builder
+  // NAVIGATION ITEM BUILDER
   Widget _buildNavItem({
     required int index,
     required String label,
@@ -304,36 +468,39 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
   }) {
     final bool isSelected = _selectedIndex == index;
 
-    final Color itemColor = isSelected ? _activeColor : _inactiveColor;
+    final Color itemColor = isSelected
+        ? _activeColor
+        : _inactiveColor;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
         padding: const EdgeInsets.symmetric(vertical: 7),
-
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Icon area
+
+            // ICON AREA
             SizedBox(
               height: 35,
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
-
                 children: [
-                  // Rotating clock
+
+                  // ROTATING CLOCK
                   if (animatedClock)
                     AnimatedBuilder(
                       animation: _clockController,
                       builder: (context, child) {
                         return Transform.rotate(
-                          angle: _clockController.value * 2 * 3.141592653589793,
+                          angle: _clockController.value *
+                              2 *
+                              3.141592653589793,
                           child: child,
                         );
                       },
@@ -343,11 +510,16 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                         color: itemColor,
                       ),
                     )
-                  // Normal navigation icons
-                  else
-                    Icon(icon, size: index == 0 ? 31 : 29, color: itemColor),
 
-                  // Glowing plus sign beside Tasks
+                  // NORMAL ICONS
+                  else
+                    Icon(
+                      icon,
+                      size: index == 0 ? 31 : 29,
+                      color: itemColor,
+                    ),
+
+                  // GLOWING PLUS BUTTON
                   if (showPlus)
                     Positioned(
                       right: -15,
@@ -356,7 +528,8 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                         animation: _animationController,
                         builder: (context, child) {
                           return Transform.scale(
-                            scale: 0.90 + (_animationController.value * 0.18),
+                            scale: 0.90 +
+                                (_animationController.value * 0.18),
                             child: child,
                           );
                         },
@@ -370,9 +543,8 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(
-                                    0xFFFFC857,
-                                  ).withValues(alpha: 0.65),
+                                  color: const Color(0xFFFFC857)
+                                      .withValues(alpha: 0.65),
                                   blurRadius: 12,
                                   spreadRadius: 2,
                                 ),
@@ -393,12 +565,14 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
 
             const SizedBox(height: 5),
 
-            // Navigation text
+            // NAVIGATION TEXT
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 250),
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                fontWeight: isSelected
+                    ? FontWeight.w800
+                    : FontWeight.w600,
                 color: itemColor,
                 letterSpacing: 0.2,
               ),
@@ -412,7 +586,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
 
             const SizedBox(height: 3),
 
-            // Active selection indicator
+            // ACTIVE INDICATOR
             AnimatedContainer(
               duration: const Duration(milliseconds: 300),
               width: isSelected ? 17 : 0,
@@ -423,6 +597,65 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  // ACCOUNT MENU ITEM BUILDER
+  Widget _buildAccountMenuItem({
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+    bool isLogout = false,
+  }) {
+    final Color foregroundColor = isLogout
+        ? const Color(0xFFFF7777)
+        : (_isDarkMode
+            ? Colors.white
+            : const Color(0xFF101D40));
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 15,
+            vertical: 16,
+          ),
+          decoration: BoxDecoration(
+            color: _isDarkMode
+                ? Colors.white.withValues(alpha: 0.055)
+                : const Color(0xFFE5F0FA),
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 23,
+                color: foregroundColor,
+              ),
+              const SizedBox(width: 14),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: foregroundColor,
+                ),
+              ),
+              const Spacer(),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: foregroundColor.withValues(alpha: 0.55),
+              ),
+            ],
+          ),
         ),
       ),
     );
