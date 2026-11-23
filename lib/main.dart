@@ -16,7 +16,15 @@ class _MyAppState extends State<MyApp>
     with TickerProviderStateMixin {
   bool _isDarkMode = true;
   bool _showAccountMenu = false;
+  bool _showCreateProject = false;
+  bool _projectNameError = false;
+
   int _selectedIndex = 0;
+
+  final TextEditingController _projectController =
+      TextEditingController();
+
+  final List<String> _projects = [];
 
   late AnimationController _animationController;
   late AnimationController _clockController;
@@ -61,18 +69,21 @@ class _MyAppState extends State<MyApp>
     )..repeat();
   }
 
+  // THEME
   void _toggleTheme() {
     setState(() {
       _isDarkMode = !_isDarkMode;
     });
   }
 
+  // NAVIGATION
   void _selectPage(int index) {
     setState(() {
       _selectedIndex = index;
     });
   }
 
+  // ADD TASK
   void _addTask() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -82,6 +93,55 @@ class _MyAppState extends State<MyApp>
     );
   }
 
+  // OPEN PROJECT CREATION
+  void _openCreateProject() {
+    _projectController.clear();
+
+    setState(() {
+      _projectNameError = false;
+      _showAccountMenu = false;
+      _showCreateProject = true;
+    });
+  }
+
+  // CLOSE PROJECT CREATION
+  void _closeCreateProject() {
+    setState(() {
+      _showCreateProject = false;
+      _projectNameError = false;
+    });
+
+    _projectController.clear();
+  }
+
+  // CREATE PROJECT
+  void _createProject() {
+    final String projectName = _projectController.text.trim();
+
+    if (projectName.isEmpty) {
+      setState(() {
+        _projectNameError = true;
+      });
+      return;
+    }
+
+    setState(() {
+      _projects.add(projectName);
+      _showCreateProject = false;
+      _projectNameError = false;
+    });
+
+    _projectController.clear();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$projectName created successfully'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  // CLOSE ACCOUNT MENU
   void _closeAccountMenu() {
     setState(() {
       _showAccountMenu = false;
@@ -92,9 +152,11 @@ class _MyAppState extends State<MyApp>
   void dispose() {
     _animationController.dispose();
     _clockController.dispose();
+    _projectController.dispose();
     super.dispose();
   }
 
+  // COLORS
   Color get _backgroundColor => _isDarkMode
       ? const Color(0xFF101D40)
       : const Color(0xFFADD8F0);
@@ -107,10 +169,15 @@ class _MyAppState extends State<MyApp>
       ? Colors.white60
       : const Color(0xFF53677F);
 
+  Color get _textColor => _isDarkMode
+      ? Colors.white
+      : const Color(0xFF101D40);
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+
       home: Scaffold(
         backgroundColor: _backgroundColor,
 
@@ -138,9 +205,7 @@ class _MyAppState extends State<MyApp>
                           fontSize: 27,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.8,
-                          color: _isDarkMode
-                              ? Colors.white
-                              : const Color(0xFF101D40),
+                          color: _textColor,
                         ),
                       ),
 
@@ -148,9 +213,7 @@ class _MyAppState extends State<MyApp>
 
                       // ADD PROJECT BUTTON
                       GestureDetector(
-                        onTap: () {
-                          // Add project function later.
-                        },
+                        onTap: _openCreateProject,
                         child: AnimatedBuilder(
                           animation: _animationController,
                           builder: (context, child) {
@@ -259,6 +322,7 @@ class _MyAppState extends State<MyApp>
                   child: GestureDetector(
                     onTap: () {
                       setState(() {
+                        _showCreateProject = false;
                         _showAccountMenu = true;
                       });
                     },
@@ -289,9 +353,7 @@ class _MyAppState extends State<MyApp>
                       child: Icon(
                         Icons.person_outline_rounded,
                         size: 27,
-                        color: _isDarkMode
-                            ? Colors.white
-                            : const Color(0xFF101D40),
+                        color: _textColor,
                       ),
                     ),
                   ),
@@ -354,7 +416,7 @@ class _MyAppState extends State<MyApp>
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
 
-                                    // PROFILE ROW
+                                    // PROFILE
                                     _buildAccountMenuItem(
                                       icon: Icons.person_outline_rounded,
                                       title: 'Profile',
@@ -363,12 +425,188 @@ class _MyAppState extends State<MyApp>
 
                                     const SizedBox(height: 10),
 
-                                    // LOGOUT ROW
+                                    // LOGOUT
                                     _buildAccountMenuItem(
                                       icon: Icons.logout_rounded,
                                       title: 'Logout',
                                       isLogout: true,
                                       onTap: _closeAccountMenu,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // CENTER CREATE PROJECT PAGE
+                if (_showCreateProject)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _closeCreateProject,
+                      child: Container(
+                        color: Colors.black.withValues(
+                          alpha: 0.48,
+                        ),
+                        child: Center(
+                          child: GestureDetector(
+                            onTap: () {},
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(
+                                begin: 0.85,
+                                end: 1.0,
+                              ),
+                              duration: const Duration(
+                                milliseconds: 300,
+                              ),
+                              curve: Curves.easeOutBack,
+                              builder: (context, scale, child) {
+                                return Transform.scale(
+                                  scale: scale,
+                                  child: child,
+                                );
+                              },
+                              child: Container(
+                                width: 310,
+                                padding: const EdgeInsets.fromLTRB(
+                                  23,
+                                  27,
+                                  23,
+                                  23,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _isDarkMode
+                                      ? const Color(0xFF192A4D)
+                                      : const Color(0xFFF5FAFF),
+                                  borderRadius: BorderRadius.circular(
+                                    24,
+                                  ),
+                                  border: Border.all(
+                                    color: _activeColor.withValues(
+                                      alpha: 0.30,
+                                    ),
+                                    width: 1,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      blurRadius: 30,
+                                      spreadRadius: 3,
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+
+                                    // PAGE TITLE
+                                    Text(
+                                      'Name your project',
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.5,
+                                        color: _textColor,
+                                      ),
+                                    ),
+
+                                    const SizedBox(height: 25),
+
+                                    // PROJECT NAME INPUT
+                                    TextField(
+                                      controller: _projectController,
+                                      autofocus: true,
+                                      maxLength: 10,
+                                      textCapitalization:
+                                          TextCapitalization.sentences,
+                                      style: TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w600,
+                                        color: _textColor,
+                                      ),
+                                      decoration: InputDecoration(
+                                        hintText: 'Project name',
+                                        hintStyle: TextStyle(
+                                          color: _inactiveColor,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w400,
+                                        ),
+                                        counterText: '',
+                                        isDense: true,
+                                        contentPadding:
+                                            const EdgeInsets.only(
+                                          bottom: 10,
+                                        ),
+                                        enabledBorder:
+                                            UnderlineInputBorder(
+                                          borderSide: BorderSide(
+                                            color: _projectNameError
+                                                ? Colors.redAccent
+                                                : _inactiveColor,
+                                            width: _projectNameError
+                                                ? 2
+                                                : 1,
+                                          ),
+                                        ),
+                                        focusedBorder:
+                                            UnderlineInputBorder(
+                                          borderSide: BorderSide(
+                                            color: _projectNameError
+                                                ? Colors.redAccent
+                                                : _activeColor,
+                                            width: 2,
+                                          ),
+                                        ),
+                                      ),
+                                      onChanged: (value) {
+                                        if (_projectNameError &&
+                                            value.isNotEmpty) {
+                                          setState(() {
+                                            _projectNameError = false;
+                                          });
+                                        }
+                                      },
+                                      onSubmitted: (_) {
+                                        _createProject();
+                                      },
+                                    ),
+
+                                    const SizedBox(height: 27),
+
+                                    // CREATE BUTTON
+                                    SizedBox(
+                                      width: double.infinity,
+                                      height: 48,
+                                      child: ElevatedButton(
+                                        onPressed: _createProject,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: _activeColor,
+                                          foregroundColor: _isDarkMode
+                                              ? const Color(0xFF101D40)
+                                              : Colors.white,
+                                          elevation: 0,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Create',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.3,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -611,9 +849,7 @@ class _MyAppState extends State<MyApp>
   }) {
     final Color foregroundColor = isLogout
         ? const Color(0xFFFF7777)
-        : (_isDarkMode
-            ? Colors.white
-            : const Color(0xFF101D40));
+        : _textColor;
 
     return Material(
       color: Colors.transparent,
