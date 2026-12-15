@@ -45,7 +45,8 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp>
     with TickerProviderStateMixin {
-  bool _isDarkMode = true;
+  bool _isDarkMode = false;
+  bool _isMoonNight = false;
   bool _showAccountMenu = false;
   bool _showCreateProject = false;
   bool _showCreateTask = false;
@@ -157,10 +158,10 @@ class _MyAppState extends State<MyApp>
     );
   }
 
-  // THEME
+  // MOON HOLDER: toggles independently; the app background stays sky blue.
   void _toggleTheme() {
     setState(() {
-      _isDarkMode = !_isDarkMode;
+      _isMoonNight = !_isMoonNight;
     });
   }
 
@@ -1056,18 +1057,36 @@ class _MyAppState extends State<MyApp>
           ),
         );
       },
-      child: Container(
-        width: 44,
-        height: 44,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeInOutCubic,
+        width: 48,
+        height: 48,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.white,
+          color: _isMoonNight
+              ? const Color(0xFF071326)
+              : Colors.white,
+          border: Border.all(
+            color: _isMoonNight
+                ? const Color(0xFF8DBDFF).withValues(alpha: 0.75)
+                : const Color(0xFFD9EEFF),
+            width: 1.2,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.white.withValues(alpha: 0.30),
-              blurRadius: 18,
-              spreadRadius: 3,
+              color: _isMoonNight
+                  ? const Color(0xFF6EA8FF).withValues(alpha: 0.42)
+                  : Colors.white.withValues(alpha: 0.55),
+              blurRadius: _isMoonNight ? 22 : 18,
+              spreadRadius: _isMoonNight ? 2 : 3,
             ),
+            if (_isMoonNight)
+              BoxShadow(
+                color: const Color(0xFF4B83D5).withValues(alpha: 0.25),
+                blurRadius: 30,
+                spreadRadius: 5,
+              ),
           ],
         ),
         child: Material(
@@ -1076,12 +1095,65 @@ class _MyAppState extends State<MyApp>
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: _toggleTheme,
-            child: const Center(
-              child: Icon(
-                Icons.dark_mode_outlined,
-                size: 25,
-                color: Color(0xFF101D40),
-              ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Small, softly glowing stars appear only in the night holder.
+                if (_isMoonNight) ...[
+                  Positioned(
+                    top: 8,
+                    left: 12,
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 7,
+                      color: Colors.white.withValues(alpha: 0.95),
+                    ),
+                  ),
+                  Positioned(
+                    top: 13,
+                    right: 9,
+                    child: Icon(
+                      Icons.auto_awesome,
+                      size: 6,
+                      color: const Color(0xFFBBD9FF).withValues(alpha: 0.95),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 9,
+                    left: 9,
+                    child: Icon(
+                      Icons.circle,
+                      size: 3,
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 10,
+                    right: 13,
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 5,
+                      color: const Color(0xFFD8E9FF).withValues(alpha: 0.95),
+                    ),
+                  ),
+                ],
+                // The moon remains bright white in both holder states.
+                const Icon(
+                  Icons.nightlight_round,
+                  size: 27,
+                  color: Colors.white,
+                  shadows: [
+                    Shadow(
+                      color: Color(0xFF8CC8FF),
+                      blurRadius: 12,
+                    ),
+                    Shadow(
+                      color: Color(0xFFFFFFFF),
+                      blurRadius: 5,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
