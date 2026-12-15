@@ -1,7 +1,8 @@
-
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
 }
 
@@ -18,11 +19,18 @@ class _MyAppState extends State<MyApp>
   bool _showAccountMenu = false;
   bool _showCreateProject = false;
   bool _projectNameError = false;
+  bool _isLoadingProjects = true;
+  bool _insideProject = false;
 
-  int _selectedIndex = 0;
+  // -1 means no bottom menu is selected.
+  int _selectedIndex = -1;
+  int _selectedProjectIndex = 0;
 
   final TextEditingController _projectController =
       TextEditingController();
+
+  final FixedExtentScrollController _projectScrollController =
+      FixedExtentScrollController();
 
   final List<String> _projects = [];
 
@@ -32,11 +40,12 @@ class _MyAppState extends State<MyApp>
   late Animation<double> _floatAnimation;
   late Animation<double> _scaleAnimation;
 
+  static const String _storageKey = 'trax_saved_projects';
+
   @override
   void initState() {
     super.initState();
 
-    // Floating animation
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
@@ -62,11 +71,38 @@ class _MyAppState extends State<MyApp>
       ),
     );
 
-    // Rotating clock animation
     _clockController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
     )..repeat();
+
+    _loadProjects();
+  }
+
+  // LOAD SAVED PROJECTS
+  Future<void> _loadProjects() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final savedProjects =
+        prefs.getStringList(_storageKey) ?? [];
+
+    if (!mounted) return;
+
+    setState(() {
+      _projects.addAll(savedProjects);
+      _isLoadingProjects = false;
+      _selectedProjectIndex = 0;
+    });
+  }
+
+  // SAVE PROJECTS
+  Future<void> _saveProjects() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setStringList(
+      _storageKey,
+      _projects,
+    );
   }
 
   // THEME
@@ -78,8 +114,28 @@ class _MyAppState extends State<MyApp>
 
   // NAVIGATION
   void _selectPage(int index) {
+    if (!_insideProject) return;
+
     setState(() {
       _selectedIndex = index;
+    });
+  }
+
+  // RETURN TO PROJECT SELECTION
+  void _goBackToProjects() {
+    setState(() {
+      _insideProject = false;
+      _selectedIndex = -1;
+    });
+  }
+
+  // SELECT PROJECT
+  void _selectProject() {
+    if (_projects.isEmpty) return;
+
+    setState(() {
+      _insideProject = true;
+      _selectedIndex = 0;
     });
   }
 
@@ -115,8 +171,9 @@ class _MyAppState extends State<MyApp>
   }
 
   // CREATE PROJECT
-  void _createProject() {
-    final String projectName = _projectController.text.trim();
+  Future<void> _createProject() async {
+    final String projectName =
+        _projectController.text.trim();
 
     if (projectName.isEmpty) {
       setState(() {
@@ -127,11 +184,27 @@ class _MyAppState extends State<MyApp>
 
     setState(() {
       _projects.add(projectName);
+      _selectedProjectIndex = _projects.length - 1;
       _showCreateProject = false;
       _projectNameError = false;
     });
 
     _projectController.clear();
+
+    await _saveProjects();
+
+    if (!mounted) return;
+
+    // Move the wheel to the newly created project.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_projectScrollController.hasClients) {
+        _projectScrollController.animateToItem(
+          _selectedProjectIndex,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -153,6 +226,7 @@ class _MyAppState extends State<MyApp>
     _animationController.dispose();
     _clockController.dispose();
     _projectController.dispose();
+    _projectScrollController.dispose();
     super.dispose();
   }
 
@@ -173,11 +247,14 @@ class _MyAppState extends State<MyApp>
       ? Colors.white
       : const Color(0xFF101D40);
 
+  Color get _panelColor => _isDarkMode
+      ? const Color(0xFF192A4D)
+      : const Color(0xFFF5FAFF);
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-
       home: Scaffold(
         backgroundColor: _backgroundColor,
 
@@ -190,503 +267,433 @@ class _MyAppState extends State<MyApp>
             child: Stack(
               children: [
 
-                // TOP LEFT: PROJECT HEADER
+                // MAIN CONTENT
+                Positioned.fill(
+                  child: _insideProject
+                      ? _buildProjectPage()
+                      : _buildProjectSelectionPage(),
+                ),
+
+                // FLOATING MOON BUTTON
                 Positioned(
-                  top: 5,
-                  left: 18,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-
-                      // PROJECT TITLE
-                      Text(
-                        'Trax Project',
-                        style: TextStyle(
-                          fontSize: 27,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.8,
-                          color: _textColor,
-                        ),
-                      ),
-
-                      const SizedBox(width: 13),
-
-                      // ADD PROJECT BUTTON
-                      GestureDetector(
-                        onTap: _openCreateProject,
-                        child: AnimatedBuilder(
-                          animation: _animationController,
-                          builder: (context, child) {
-                            return Transform.scale(
-                              scale: 0.96 +
-                                  (_animationController.value * 0.08),
-                              child: child,
-                            );
-                          },
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: _backgroundColor,
-                              border: Border.all(
-                                color: Colors.white.withValues(
-                                  alpha: 0.35,
-                                ),
-                                width: 1,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.white.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                  blurRadius: 12,
-                                  spreadRadius: 1,
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.add_rounded,
-                              size: 27,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  top: 0,
+                  right: 5,
+                  child: _buildThemeButton(),
                 ),
 
-                // TOP RIGHT: THEME BUTTON
-                Align(
-                  alignment: Alignment.topRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      top: 0,
-                      right: 5,
-                    ),
-                    child: AnimatedBuilder(
-                      animation: _animationController,
-                      builder: (context, child) {
-                        return Transform.translate(
-                          offset: Offset(
-                            0,
-                            _floatAnimation.value,
-                          ),
-                          child: Transform.scale(
-                            scale: _scaleAnimation.value,
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.white.withValues(
-                                alpha: 0.30,
-                              ),
-                              blurRadius: 18,
-                              spreadRadius: 3,
-                            ),
-                          ],
-                        ),
-                        child: Material(
-                          color: Colors.transparent,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: _toggleTheme,
-                            child: const Center(
-                              child: Icon(
-                                Icons.dark_mode_outlined,
-                                size: 25,
-                                color: Color(0xFF101D40),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // BOTTOM RIGHT: ACCOUNT BUTTON
+                // ACCOUNT BUTTON
                 Positioned(
                   right: 18,
                   bottom: 22,
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _showCreateProject = false;
-                        _showAccountMenu = true;
-                      });
-                    },
-                    child: Container(
-                      width: 49,
-                      height: 49,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _isDarkMode
-                            ? const Color(0xFF1D3158)
-                            : const Color(0xFFEAF6FF),
-                        border: Border.all(
-                          color: _activeColor.withValues(
-                            alpha: 0.55,
-                          ),
-                          width: 1.2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _activeColor.withValues(
-                              alpha: 0.22,
-                            ),
-                            blurRadius: 16,
-                            spreadRadius: 2,
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.person_outline_rounded,
-                        size: 27,
-                        color: _textColor,
-                      ),
-                    ),
-                  ),
+                  child: _buildAccountButton(),
                 ),
 
-                // CENTER ACCOUNT MENU
+                // ACCOUNT MENU
                 if (_showAccountMenu)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _closeAccountMenu,
-                      child: Container(
-                        color: Colors.black.withValues(
-                          alpha: 0.48,
-                        ),
-                        child: Center(
-                          child: GestureDetector(
-                            onTap: () {},
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween(
-                                begin: 0.85,
-                                end: 1.0,
-                              ),
-                              duration: const Duration(
-                                milliseconds: 300,
-                              ),
-                              curve: Curves.easeOutBack,
-                              builder: (context, scale, child) {
-                                return Transform.scale(
-                                  scale: scale,
-                                  child: child,
-                                );
-                              },
-                              child: Container(
-                                width: 290,
-                                padding: const EdgeInsets.all(20),
-                                decoration: BoxDecoration(
-                                  color: _isDarkMode
-                                      ? const Color(0xFF192A4D)
-                                      : const Color(0xFFF5FAFF),
-                                  borderRadius: BorderRadius.circular(
-                                    23,
-                                  ),
-                                  border: Border.all(
-                                    color: _activeColor.withValues(
-                                      alpha: 0.30,
-                                    ),
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.25,
-                                      ),
-                                      blurRadius: 30,
-                                      spreadRadius: 3,
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
+                  _buildAccountOverlay(),
 
-                                    // PROFILE
-                                    _buildAccountMenuItem(
-                                      icon: Icons.person_outline_rounded,
-                                      title: 'Profile',
-                                      onTap: _closeAccountMenu,
-                                    ),
-
-                                    const SizedBox(height: 10),
-
-                                    // LOGOUT
-                                    _buildAccountMenuItem(
-                                      icon: Icons.logout_rounded,
-                                      title: 'Logout',
-                                      isLogout: true,
-                                      onTap: _closeAccountMenu,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                // CENTER CREATE PROJECT PAGE
+                // CREATE PROJECT POPUP
                 if (_showCreateProject)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _closeCreateProject,
-                      child: Container(
-                        color: Colors.black.withValues(
-                          alpha: 0.48,
-                        ),
-                        child: Center(
-                          child: GestureDetector(
-                            onTap: () {},
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween(
-                                begin: 0.85,
-                                end: 1.0,
-                              ),
-                              duration: const Duration(
-                                milliseconds: 300,
-                              ),
-                              curve: Curves.easeOutBack,
-                              builder: (context, scale, child) {
-                                return Transform.scale(
-                                  scale: scale,
-                                  child: child,
-                                );
-                              },
-                              child: Container(
-                                width: 310,
-                                padding: const EdgeInsets.fromLTRB(
-                                  23,
-                                  27,
-                                  23,
-                                  23,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _isDarkMode
-                                      ? const Color(0xFF192A4D)
-                                      : const Color(0xFFF5FAFF),
-                                  borderRadius: BorderRadius.circular(
-                                    24,
-                                  ),
-                                  border: Border.all(
-                                    color: _activeColor.withValues(
-                                      alpha: 0.30,
-                                    ),
-                                    width: 1,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.25,
-                                      ),
-                                      blurRadius: 30,
-                                      spreadRadius: 3,
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-
-                                    // PAGE TITLE
-                                    Text(
-                                      'Name your project',
-                                      style: TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.5,
-                                        color: _textColor,
-                                      ),
-                                    ),
-
-                                    const SizedBox(height: 25),
-
-                                    // PROJECT NAME INPUT
-                                    TextField(
-                                      controller: _projectController,
-                                      autofocus: true,
-                                      maxLength: 10,
-                                      textCapitalization:
-                                          TextCapitalization.sentences,
-                                      style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w600,
-                                        color: _textColor,
-                                      ),
-                                      decoration: InputDecoration(
-                                        hintText: 'Project name',
-                                        hintStyle: TextStyle(
-                                          color: _inactiveColor,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w400,
-                                        ),
-                                        counterText: '',
-                                        isDense: true,
-                                        contentPadding:
-                                            const EdgeInsets.only(
-                                          bottom: 10,
-                                        ),
-                                        enabledBorder:
-                                            UnderlineInputBorder(
-                                          borderSide: BorderSide(
-                                            color: _projectNameError
-                                                ? Colors.redAccent
-                                                : _inactiveColor,
-                                            width: _projectNameError
-                                                ? 2
-                                                : 1,
-                                          ),
-                                        ),
-                                        focusedBorder:
-                                            UnderlineInputBorder(
-                                          borderSide: BorderSide(
-                                            color: _projectNameError
-                                                ? Colors.redAccent
-                                                : _activeColor,
-                                            width: 2,
-                                          ),
-                                        ),
-                                      ),
-                                      onChanged: (value) {
-                                        if (_projectNameError &&
-                                            value.isNotEmpty) {
-                                          setState(() {
-                                            _projectNameError = false;
-                                          });
-                                        }
-                                      },
-                                      onSubmitted: (_) {
-                                        _createProject();
-                                      },
-                                    ),
-
-                                    const SizedBox(height: 27),
-
-                                    // CREATE BUTTON
-                                    SizedBox(
-                                      width: double.infinity,
-                                      height: 48,
-                                      child: ElevatedButton(
-                                        onPressed: _createProject,
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: _activeColor,
-                                          foregroundColor: _isDarkMode
-                                              ? const Color(0xFF101D40)
-                                              : Colors.white,
-                                          elevation: 0,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                          ),
-                                        ),
-                                        child: const Text(
-                                          'Create',
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.3,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  _buildCreateProjectOverlay(),
               ],
             ),
           ),
         ),
 
-        // BOTTOM NAVIGATION BAR
-        bottomNavigationBar: Container(
-          decoration: BoxDecoration(
-            color: _isDarkMode
-                ? const Color(0xFF0B1530)
-                : const Color(0xFFEAF6FF),
+        // BOTTOM NAVIGATION
+        bottomNavigationBar: _buildBottomNavigation(),
+      ),
+    );
+  }
 
-            border: Border(
-              top: BorderSide(
-                color: _isDarkMode
-                    ? Colors.white.withValues(alpha: 0.10)
-                    : Colors.black.withValues(alpha: 0.08),
-                width: 1,
+  // =========================================================
+  // PROJECT SELECTION SCREEN
+  // =========================================================
+
+  Widget _buildProjectSelectionPage() {
+    return Stack(
+      children: [
+
+        // HEADER
+        Positioned(
+          top: 5,
+          left: 18,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+
+              Text(
+                'Trax Project',
+                style: TextStyle(
+                  fontSize: 27,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.8,
+                  color: _textColor,
+                ),
               ),
-            ),
 
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 18,
-                offset: const Offset(0, -4),
+              const SizedBox(width: 13),
+
+              GestureDetector(
+                onTap: _openCreateProject,
+                child: AnimatedBuilder(
+                  animation: _animationController,
+                  builder: (context, child) {
+                    return Transform.scale(
+                      scale: 0.96 +
+                          (_animationController.value * 0.08),
+                      child: child,
+                    );
+                  },
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _backgroundColor,
+                      border: Border.all(
+                        color: Colors.white.withValues(
+                          alpha: 0.35,
+                        ),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.white.withValues(
+                            alpha: 0.18,
+                          ),
+                          blurRadius: 12,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      size: 27,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
+        ),
 
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 78,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
+        // PROJECT LIST AREA
+        Positioned.fill(
+          top: 75,
+          bottom: 20,
+          child: _buildProjectWheel(),
+        ),
+      ],
+    );
+  }
 
-                  // TASKS
-                  Expanded(
-                    child: _buildNavItem(
-                      index: 0,
-                      label: 'Tasks',
-                      icon: Icons.add_task_rounded,
-                      onTap: () => _selectPage(0),
-                      showPlus: true,
+  // VERTICAL PROJECT WHEEL
+  Widget _buildProjectWheel() {
+    if (_isLoadingProjects) {
+      return Center(
+        child: CircularProgressIndicator(
+          color: _activeColor,
+          strokeWidth: 2,
+        ),
+      );
+    }
+
+    if (_projects.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.folder_open_rounded,
+              size: 48,
+              color: _inactiveColor.withValues(alpha: 0.65),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'No projects yet',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: _inactiveColor,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              'Tap + to create your first project',
+              style: TextStyle(
+                fontSize: 13,
+                color: _inactiveColor,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+
+        // SELECTED PROJECT OVAL
+        Positioned(
+          left: 20,
+          right: 20,
+          child: Container(
+            height: 68,
+            decoration: BoxDecoration(
+              color: _isDarkMode
+                  ? const Color(0xFF1D3158)
+                  : const Color(0xFFEAF6FF),
+              borderRadius: BorderRadius.circular(40),
+              border: Border.all(
+                color: _activeColor.withValues(alpha: 0.65),
+                width: 1.3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: _activeColor.withValues(alpha: 0.13),
+                  blurRadius: 18,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // SCROLLABLE PROJECT NAMES
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: ListWheelScrollView.useDelegate(
+            controller: _projectScrollController,
+            itemExtent: 72,
+            diameterRatio: 2.5,
+            perspective: 0.002,
+            physics: const FixedExtentScrollPhysics(),
+            onSelectedItemChanged: (index) {
+              setState(() {
+                _selectedProjectIndex = index;
+              });
+            },
+            childDelegate: ListWheelChildBuilderDelegate(
+              childCount: _projects.length,
+              builder: (context, index) {
+                final bool selected =
+                    index == _selectedProjectIndex;
+
+                return AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 200),
+                  style: TextStyle(
+                    fontSize: selected ? 20 : 16,
+                    fontWeight: selected
+                        ? FontWeight.w800
+                        : FontWeight.w500,
+                    color: selected
+                        ? _textColor
+                        : _inactiveColor.withValues(alpha: 0.65),
+                    letterSpacing: selected ? 0.2 : 0,
+                  ),
+                  child: Center(
+                    child: Text(
+                      _projects[index],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                     ),
                   ),
+                );
+              },
+            ),
+          ),
+        ),
 
-                  // ON PROGRESS
-                  Expanded(
-                    child: _buildNavItem(
-                      index: 1,
-                      label: 'On Progress',
-                      icon: Icons.access_time_rounded,
-                      onTap: () => _selectPage(1),
-                      animatedClock: true,
-                    ),
-                  ),
-
-                  // COMPLETED
-                  Expanded(
-                    child: _buildNavItem(
-                      index: 2,
-                      label: 'Completed',
-                      icon: Icons.check_circle_rounded,
-                      onTap: () => _selectPage(2),
-                    ),
+        // CIRCULAR CHECKMARK
+        Positioned(
+          right: 25,
+          child: GestureDetector(
+            onTap: _selectProject,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              width: 49,
+              height: 49,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _backgroundColor,
+                border: Border.all(
+                  color: _activeColor.withValues(alpha: 0.65),
+                  width: 1.3,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: _activeColor.withValues(alpha: 0.20),
+                    blurRadius: 13,
+                    spreadRadius: 1,
                   ),
                 ],
+              ),
+              child: Icon(
+                Icons.check_rounded,
+                size: 28,
+                color: _textColor,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // =========================================================
+  // SELECTED PROJECT PAGES
+  // =========================================================
+
+  Widget _buildProjectPage() {
+    return Stack(
+      children: [
+
+        // PROJECT HEADER WITH BACK BUTTON
+        Positioned(
+          top: 5,
+          left: 12,
+          right: 65,
+          child: Row(
+            children: [
+
+              GestureDetector(
+                onTap: _goBackToProjects,
+                child: SizedBox(
+                  width: 40,
+                  height: 42,
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: _textColor,
+                    size: 22,
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 5),
+
+              Expanded(
+                child: Text(
+                  _projects[_selectedProjectIndex],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.7,
+                    color: _textColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // PAGE CONTENT
+        Positioned.fill(
+          top: 75,
+          bottom: 15,
+          child: _buildSelectedPageContent(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSelectedPageContent() {
+    switch (_selectedIndex) {
+      case 0:
+        return _buildEmptyPage(
+          Icons.add_task_rounded,
+          'Tasks',
+        );
+
+      case 1:
+        return _buildEmptyPage(
+          Icons.access_time_rounded,
+          'On Progress',
+        );
+
+      case 2:
+        return _buildEmptyPage(
+          Icons.check_circle_outline_rounded,
+          'Completed',
+        );
+
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  Widget _buildEmptyPage(
+    IconData icon,
+    String title,
+  ) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 45,
+            color: _inactiveColor.withValues(alpha: 0.65),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: TextStyle(
+              color: _inactiveColor,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // FLOATING THEME BUTTON
+  // =========================================================
+
+  Widget _buildThemeButton() {
+    return AnimatedBuilder(
+      animation: _animationController,
+      builder: (context, child) {
+        return Transform.translate(
+          offset: Offset(0, _floatAnimation.value),
+          child: Transform.scale(
+            scale: _scaleAnimation.value,
+            child: child,
+          ),
+        );
+      },
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.white.withValues(alpha: 0.30),
+              blurRadius: 18,
+              spreadRadius: 3,
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: _toggleTheme,
+            child: const Center(
+              child: Icon(
+                Icons.dark_mode_outlined,
+                size: 25,
+                color: Color(0xFF101D40),
               ),
             ),
           ),
@@ -695,7 +702,116 @@ class _MyAppState extends State<MyApp>
     );
   }
 
-  // NAVIGATION ITEM BUILDER
+  // =========================================================
+  // ACCOUNT BUTTON
+  // =========================================================
+
+  Widget _buildAccountButton() {
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _showCreateProject = false;
+          _showAccountMenu = true;
+        });
+      },
+      child: Container(
+        width: 49,
+        height: 49,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: _isDarkMode
+              ? const Color(0xFF1D3158)
+              : const Color(0xFFEAF6FF),
+          border: Border.all(
+            color: _activeColor.withValues(alpha: 0.55),
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: _activeColor.withValues(alpha: 0.22),
+              blurRadius: 16,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: Icon(
+          Icons.person_outline_rounded,
+          size: 27,
+          color: _textColor,
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // BOTTOM NAVIGATION
+  // =========================================================
+
+  Widget _buildBottomNavigation() {
+    return Container(
+      decoration: BoxDecoration(
+        color: _isDarkMode
+            ? const Color(0xFF0B1530)
+            : const Color(0xFFEAF6FF),
+        border: Border(
+          top: BorderSide(
+            color: _isDarkMode
+                ? Colors.white.withValues(alpha: 0.10)
+                : Colors.black.withValues(alpha: 0.08),
+            width: 1,
+          ),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 18,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 78,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+
+              Expanded(
+                child: _buildNavItem(
+                  index: 0,
+                  label: 'Tasks',
+                  icon: Icons.add_task_rounded,
+                  onTap: () => _selectPage(0),
+                  showPlus: true,
+                ),
+              ),
+
+              Expanded(
+                child: _buildNavItem(
+                  index: 1,
+                  label: 'On Progress',
+                  icon: Icons.access_time_rounded,
+                  onTap: () => _selectPage(1),
+                  animatedClock: true,
+                ),
+              ),
+
+              Expanded(
+                child: _buildNavItem(
+                  index: 2,
+                  label: 'Completed',
+                  icon: Icons.check_circle_rounded,
+                  onTap: () => _selectPage(2),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildNavItem({
     required int index,
     required String label,
@@ -704,11 +820,11 @@ class _MyAppState extends State<MyApp>
     bool showPlus = false,
     bool animatedClock = false,
   }) {
-    final bool isSelected = _selectedIndex == index;
+    final bool isSelected =
+        _insideProject && _selectedIndex == index;
 
-    final Color itemColor = isSelected
-        ? _activeColor
-        : _inactiveColor;
+    final Color itemColor =
+        isSelected ? _activeColor : _inactiveColor;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -722,7 +838,6 @@ class _MyAppState extends State<MyApp>
           mainAxisSize: MainAxisSize.min,
           children: [
 
-            // ICON AREA
             SizedBox(
               height: 35,
               child: Stack(
@@ -730,7 +845,6 @@ class _MyAppState extends State<MyApp>
                 alignment: Alignment.center,
                 children: [
 
-                  // ROTATING CLOCK
                   if (animatedClock)
                     AnimatedBuilder(
                       animation: _clockController,
@@ -748,8 +862,6 @@ class _MyAppState extends State<MyApp>
                         color: itemColor,
                       ),
                     )
-
-                  // NORMAL ICONS
                   else
                     Icon(
                       icon,
@@ -757,7 +869,6 @@ class _MyAppState extends State<MyApp>
                       color: itemColor,
                     ),
 
-                  // GLOWING PLUS BUTTON
                   if (showPlus)
                     Positioned(
                       right: -15,
@@ -772,7 +883,7 @@ class _MyAppState extends State<MyApp>
                           );
                         },
                         child: GestureDetector(
-                          onTap: _addTask,
+                          onTap: _insideProject ? _addTask : null,
                           child: Container(
                             width: 22,
                             height: 22,
@@ -803,7 +914,6 @@ class _MyAppState extends State<MyApp>
 
             const SizedBox(height: 5),
 
-            // NAVIGATION TEXT
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 250),
               style: TextStyle(
@@ -817,14 +927,12 @@ class _MyAppState extends State<MyApp>
               child: Text(
                 label,
                 maxLines: 1,
-                overflow: TextOverflow.visible,
                 textAlign: TextAlign.center,
               ),
             ),
 
             const SizedBox(height: 3),
 
-            // ACTIVE INDICATOR
             AnimatedContainer(
               duration: const Duration(milliseconds: 300),
               width: isSelected ? 17 : 0,
@@ -840,7 +948,223 @@ class _MyAppState extends State<MyApp>
     );
   }
 
-  // ACCOUNT MENU ITEM BUILDER
+  // =========================================================
+  // CREATE PROJECT POPUP
+  // =========================================================
+
+  Widget _buildCreateProjectOverlay() {
+    return Positioned.fill(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _closeCreateProject,
+        child: Container(
+          color: Colors.black.withValues(alpha: 0.48),
+          child: Center(
+            child: GestureDetector(
+              onTap: () {},
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.85, end: 1.0),
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutBack,
+                builder: (context, scale, child) {
+                  return Transform.scale(
+                    scale: scale,
+                    child: child,
+                  );
+                },
+                child: Container(
+                  width: 310,
+                  padding: const EdgeInsets.fromLTRB(
+                    23, 27, 23, 23,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _panelColor,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: _activeColor.withValues(alpha: 0.30),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 30,
+                        spreadRadius: 3,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+
+                      Text(
+                        'Name your project',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                          color: _textColor,
+                        ),
+                      ),
+
+                      const SizedBox(height: 25),
+
+                      TextField(
+                        controller: _projectController,
+                        autofocus: true,
+                        maxLength: 20,
+                        textCapitalization:
+                            TextCapitalization.sentences,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: _textColor,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Project name',
+                          hintStyle: TextStyle(
+                            color: _inactiveColor,
+                            fontSize: 15,
+                          ),
+                          counterText: '',
+                          isDense: true,
+                          contentPadding:
+                              const EdgeInsets.only(bottom: 10),
+                          enabledBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(
+                              color: _projectNameError
+                                  ? Colors.redAccent
+                                  : _inactiveColor,
+                              width: _projectNameError ? 2 : 1,
+                            ),
+                          ),
+                          focusedBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(
+                              color: _projectNameError
+                                  ? Colors.redAccent
+                                  : _activeColor,
+                              width: 2,
+                            ),
+                          ),
+                        ),
+                        onChanged: (value) {
+                          if (_projectNameError &&
+                              value.isNotEmpty) {
+                            setState(() {
+                              _projectNameError = false;
+                            });
+                          }
+                        },
+                        onSubmitted: (_) => _createProject(),
+                      ),
+
+                      const SizedBox(height: 27),
+
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: _createProject,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _activeColor,
+                            foregroundColor: _isDarkMode
+                                ? const Color(0xFF101D40)
+                                : Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text(
+                            'Create',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // ACCOUNT POPUP
+  // =========================================================
+
+  Widget _buildAccountOverlay() {
+    return Positioned.fill(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _closeAccountMenu,
+        child: Container(
+          color: Colors.black.withValues(alpha: 0.48),
+          child: Center(
+            child: GestureDetector(
+              onTap: () {},
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.85, end: 1.0),
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutBack,
+                builder: (context, scale, child) {
+                  return Transform.scale(
+                    scale: scale,
+                    child: child,
+                  );
+                },
+                child: Container(
+                  width: 290,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: _panelColor,
+                    borderRadius: BorderRadius.circular(23),
+                    border: Border.all(
+                      color: _activeColor.withValues(alpha: 0.30),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 30,
+                        spreadRadius: 3,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+
+                      _buildAccountMenuItem(
+                        icon: Icons.person_outline_rounded,
+                        title: 'Profile',
+                        onTap: _closeAccountMenu,
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      _buildAccountMenuItem(
+                        icon: Icons.logout_rounded,
+                        title: 'Logout',
+                        isLogout: true,
+                        onTap: _closeAccountMenu,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAccountMenuItem({
     required IconData icon,
     required String title,
@@ -875,7 +1199,9 @@ class _MyAppState extends State<MyApp>
                 size: 23,
                 color: foregroundColor,
               ),
+
               const SizedBox(width: 14),
+
               Text(
                 title,
                 style: TextStyle(
@@ -884,7 +1210,9 @@ class _MyAppState extends State<MyApp>
                   color: foregroundColor,
                 ),
               ),
+
               const Spacer(),
+
               Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 14,
