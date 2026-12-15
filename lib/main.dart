@@ -200,7 +200,7 @@ class _MyAppState extends State<MyApp>
 
                       // PROJECT TITLE
                       Text(
-                        'Project',
+                        'Trax Project',
                         style: TextStyle(
                           fontSize: 27,
                           fontWeight: FontWeight.w800,
