@@ -1,5 +1,35 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _TraxTask {
+  _TraxTask({
+    required this.id,
+    required this.name,
+    this.status = 0,
+  });
+
+  final String id;
+  final String name;
+  int status; // 0 = Tasks, 1 = On Progress, 2 = Completed.
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'status': status,
+      };
+
+  factory _TraxTask.fromJson(Map<String, dynamic> json) {
+    final rawStatus = json['status'];
+    final status = rawStatus is int ? rawStatus : 0;
+    return _TraxTask(
+      id: json['id']?.toString() ?? DateTime.now().microsecondsSinceEpoch.toString(),
+      name: json['name']?.toString() ?? '',
+      status: status >= 0 && status <= 2 ? status : 0,
+    );
+  }
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +48,8 @@ class _MyAppState extends State<MyApp>
   bool _isDarkMode = true;
   bool _showAccountMenu = false;
   bool _showCreateProject = false;
+  bool _showCreateTask = false;
+  bool _taskNameError = false;
   bool _projectNameError = false;
   bool _isLoadingProjects = true;
   bool _insideProject = false;
@@ -28,11 +60,13 @@ class _MyAppState extends State<MyApp>
 
   final TextEditingController _projectController =
       TextEditingController();
+  final TextEditingController _taskController = TextEditingController();
 
   final FixedExtentScrollController _projectScrollController =
       FixedExtentScrollController();
 
   final List<String> _projects = [];
+  final Map<String, List<_TraxTask>> _tasksByProject = {};
 
   late AnimationController _animationController;
   late AnimationController _clockController;
@@ -41,6 +75,7 @@ class _MyAppState extends State<MyApp>
   late Animation<double> _scaleAnimation;
 
   static const String _storageKey = 'trax_saved_projects';
+  static const String _tasksStorageKey = 'trax_saved_tasks';
 
   @override
   void initState() {
@@ -83,13 +118,24 @@ class _MyAppState extends State<MyApp>
   Future<void> _loadProjects() async {
     final prefs = await SharedPreferences.getInstance();
 
-    final savedProjects =
-        prefs.getStringList(_storageKey) ?? [];
+    final savedProjects = prefs.getStringList(_storageKey) ?? [];
+    final savedTasksJson = prefs.getString(_tasksStorageKey);
+    final Map<String, dynamic> decodedTasks = savedTasksJson == null
+        ? <String, dynamic>{}
+        : (jsonDecode(savedTasksJson) as Map<String, dynamic>);
 
     if (!mounted) return;
 
     setState(() {
       _projects.addAll(savedProjects);
+      for (final project in _projects) {
+        final rawTasks = decodedTasks[project] as List<dynamic>? ?? [];
+        _tasksByProject[project] = rawTasks
+            .map((item) => _TraxTask.fromJson(
+                  Map<String, dynamic>.from(item as Map),
+                ))
+            .toList();
+      }
       _isLoadingProjects = false;
       _selectedProjectIndex = 0;
     });
@@ -99,9 +145,15 @@ class _MyAppState extends State<MyApp>
   Future<void> _saveProjects() async {
     final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setStringList(
-      _storageKey,
-      _projects,
+    await prefs.setStringList(_storageKey, _projects);
+    await prefs.setString(
+      _tasksStorageKey,
+      jsonEncode(_tasksByProject.map(
+        (project, tasks) => MapEntry(
+          project,
+          tasks.map((task) => task.toJson()).toList(),
+        ),
+      )),
     );
   }
 
@@ -139,14 +191,52 @@ class _MyAppState extends State<MyApp>
     });
   }
 
-  // ADD TASK
-  void _addTask() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Add New Task'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+  // TASK CREATION AND STATUS MANAGEMENT
+  void _openCreateTask() {
+    _taskController.clear();
+    setState(() {
+      _taskNameError = false;
+      _showCreateTask = true;
+    });
+  }
+
+  void _closeCreateTask() {
+    setState(() {
+      _showCreateTask = false;
+      _taskNameError = false;
+    });
+    _taskController.clear();
+  }
+
+  Future<void> _createTask() async {
+    final name = _taskController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _taskNameError = true);
+      return;
+    }
+    if (!_insideProject || _projects.isEmpty) return;
+
+    final project = _projects[_selectedProjectIndex];
+    setState(() {
+      _tasksByProject.putIfAbsent(project, () => []);
+      _tasksByProject[project]!.add(
+        _TraxTask(id: DateTime.now().microsecondsSinceEpoch.toString(), name: name),
+      );
+      _showCreateTask = false;
+      _taskNameError = false;
+    });
+    _taskController.clear();
+    await _saveProjects();
+  }
+
+  Future<void> _moveTask(_TraxTask task, int newStatus) async {
+    if (!_insideProject || _projects.isEmpty) return;
+    final project = _projects[_selectedProjectIndex];
+    final tasks = _tasksByProject[project] ?? [];
+    final index = tasks.indexWhere((item) => item.id == task.id);
+    if (index == -1) return;
+    setState(() => tasks[index].status = newStatus);
+    await _saveProjects();
   }
 
   // OPEN PROJECT CREATION
@@ -184,6 +274,7 @@ class _MyAppState extends State<MyApp>
 
     setState(() {
       _projects.add(projectName);
+      _tasksByProject.putIfAbsent(projectName, () => []);
       _selectedProjectIndex = _projects.length - 1;
       _showCreateProject = false;
       _projectNameError = false;
@@ -226,6 +317,7 @@ class _MyAppState extends State<MyApp>
     _animationController.dispose();
     _clockController.dispose();
     _projectController.dispose();
+    _taskController.dispose();
     _projectScrollController.dispose();
     super.dispose();
   }
@@ -281,12 +373,13 @@ class _MyAppState extends State<MyApp>
                   child: _buildThemeButton(),
                 ),
 
-                // ACCOUNT BUTTON
-                Positioned(
-                  right: 18,
-                  bottom: 22,
-                  child: _buildAccountButton(),
-                ),
+                // ACCOUNT BUTTON IS ONLY AVAILABLE ON THE PROJECT LIST.
+                if (!_insideProject)
+                  Positioned(
+                    right: 18,
+                    bottom: 22,
+                    child: _buildAccountButton(),
+                  ),
 
                 // ACCOUNT MENU
                 if (_showAccountMenu)
@@ -295,6 +388,10 @@ class _MyAppState extends State<MyApp>
                 // CREATE PROJECT POPUP
                 if (_showCreateProject)
                   _buildCreateProjectOverlay(),
+
+                // CREATE TASK POPUP
+                if (_showCreateTask)
+                  _buildCreateTaskOverlay(),
               ],
             ),
           ),
@@ -602,53 +699,343 @@ class _MyAppState extends State<MyApp>
   }
 
   Widget _buildSelectedPageContent() {
-    switch (_selectedIndex) {
-      case 0:
-        return _buildEmptyPage(
-          Icons.add_task_rounded,
-          'Tasks',
-        );
-
-      case 1:
-        return _buildEmptyPage(
-          Icons.access_time_rounded,
-          'On Progress',
-        );
-
-      case 2:
-        return _buildEmptyPage(
-          Icons.check_circle_outline_rounded,
-          'Completed',
-        );
-
-      default:
-        return const SizedBox.shrink();
+    if (_projects.isEmpty || _selectedProjectIndex >= _projects.length) {
+      return const SizedBox.shrink();
     }
+
+    final project = _projects[_selectedProjectIndex];
+    final tasks = _tasksByProject[project] ?? [];
+    final visibleTasks = tasks.where((task) => task.status == _selectedIndex).toList();
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          bottom: _selectedIndex == 0 ? 8 : 0,
+          child: visibleTasks.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _selectedIndex == 0
+                            ? Icons.checklist_rounded
+                            : (_selectedIndex == 1
+                                ? Icons.hourglass_empty_rounded
+                                : Icons.task_alt_rounded),
+                        size: 43,
+                        color: _inactiveColor.withValues(alpha: 0.55),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _selectedIndex == 0
+                            ? 'No tasks yet'
+                            : (_selectedIndex == 1
+                                ? 'Nothing in progress'
+                                : 'No completed tasks'),
+                        style: TextStyle(
+                          color: _inactiveColor,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (_selectedIndex == 0) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          'Tap + to add your first task',
+                          style: TextStyle(color: _inactiveColor, fontSize: 12),
+                        ),
+                      ],
+                    ],
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 78),
+                  itemCount: visibleTasks.length,
+                  separatorBuilder: (_, __) => Divider(
+                    height: 1,
+                    thickness: 0.7,
+                    color: _inactiveColor.withValues(alpha: 0.16),
+                    indent: 13,
+                    endIndent: 13,
+                  ),
+                  itemBuilder: (context, index) {
+                    final task = visibleTasks[index];
+                    return _buildTaskRow(task);
+                  },
+                ),
+        ),
+        if (_selectedIndex == 0)
+          Positioned(
+            right: 19,
+            bottom: 18,
+            child: _buildAddTaskButton(),
+          ),
+      ],
+    );
   }
 
-  Widget _buildEmptyPage(
-    IconData icon,
-    String title,
-  ) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 45,
-            color: _inactiveColor.withValues(alpha: 0.65),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: TextStyle(
-              color: _inactiveColor,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
+  Widget _buildTaskRow(_TraxTask task) {
+    Widget actionButton({
+      required IconData icon,
+      required String tooltip,
+      required int destination,
+      required Color color,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => _moveTask(task, destination),
+            child: SizedBox(
+              width: 42,
+              height: 44,
+              child: Icon(icon, size: 23, color: color),
             ),
           ),
+        ),
+      );
+    }
+
+    return Container(
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      child: Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: task.status == 0
+                  ? _activeColor
+                  : (task.status == 1
+                      ? const Color(0xFFFFC857)
+                      : const Color(0xFF63D6A3)),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              task.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: _textColor,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.05,
+              ),
+            ),
+          ),
+          if (_selectedIndex == 0) ...[
+            actionButton(
+              icon: Icons.access_time_rounded,
+              tooltip: 'Move to On Progress',
+              destination: 1,
+              color: const Color(0xFFFFC857),
+            ),
+            actionButton(
+              icon: Icons.check_circle_outline_rounded,
+              tooltip: 'Move to Completed',
+              destination: 2,
+              color: const Color(0xFF63D6A3),
+            ),
+          ] else if (_selectedIndex == 1) ...[
+            actionButton(
+              icon: Icons.assignment_outlined,
+              tooltip: 'Move to Tasks',
+              destination: 0,
+              color: _activeColor,
+            ),
+            actionButton(
+              icon: Icons.check_circle_outline_rounded,
+              tooltip: 'Move to Completed',
+              destination: 2,
+              color: const Color(0xFF63D6A3),
+            ),
+          ] else ...[
+            actionButton(
+              icon: Icons.assignment_outlined,
+              tooltip: 'Move to Tasks',
+              destination: 0,
+              color: _activeColor,
+            ),
+            actionButton(
+              icon: Icons.access_time_rounded,
+              tooltip: 'Move to On Progress',
+              destination: 1,
+              color: const Color(0xFFFFC857),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildAddTaskButton() {
+    return AnimatedBuilder(
+      animation: _animationController,
+      builder: (context, child) => Transform.scale(
+        scale: 0.96 + (_animationController.value * 0.08),
+        child: child,
+      ),
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFFFE29A), Color(0xFFFFB52E), Color(0xFFE89516)],
+          ),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFFC857).withValues(alpha: 0.35),
+              blurRadius: 19,
+              spreadRadius: 2,
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.18),
+              blurRadius: 9,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: _openCreateTask,
+            child: const Icon(Icons.add_rounded, size: 34, color: Color(0xFF182544)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCreateTaskOverlay() {
+    return Positioned.fill(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _closeCreateTask,
+        child: Container(
+          color: Colors.black.withValues(alpha: 0.50),
+          child: Center(
+            child: GestureDetector(
+              onTap: () {},
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.86, end: 1),
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutBack,
+                builder: (context, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: Container(
+                  width: 310,
+                  padding: const EdgeInsets.fromLTRB(23, 26, 23, 22),
+                  decoration: BoxDecoration(
+                    color: _panelColor,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: _activeColor.withValues(alpha: 0.32)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.28),
+                        blurRadius: 30,
+                        spreadRadius: 3,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Create a task',
+                        style: TextStyle(
+                          color: _textColor,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      TextField(
+                        controller: _taskController,
+                        autofocus: true,
+                        maxLength: 20,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: TextStyle(
+                          color: _textColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Task name',
+                          hintStyle: TextStyle(color: _inactiveColor, fontSize: 14),
+                          counterText: '',
+                          isDense: true,
+                          contentPadding: const EdgeInsets.only(bottom: 10),
+                          enabledBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(
+                              color: _taskNameError ? Colors.redAccent : _inactiveColor,
+                              width: _taskNameError ? 2 : 1,
+                            ),
+                          ),
+                          focusedBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(
+                              color: _taskNameError ? Colors.redAccent : _activeColor,
+                              width: 2,
+                            ),
+                          ),
+                        ),
+                        onChanged: (value) {
+                          if (_taskNameError && value.trim().isNotEmpty) {
+                            setState(() => _taskNameError = false);
+                          }
+                        },
+                        onSubmitted: (_) => _createTask(),
+                      ),
+                      if (_taskNameError)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 7),
+                          child: Text(
+                            'Please enter a task name.',
+                            style: TextStyle(color: Colors.redAccent, fontSize: 12),
+                          ),
+                        ),
+                      const SizedBox(height: 25),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: _createTask,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _activeColor,
+                            foregroundColor: _isDarkMode
+                                ? const Color(0xFF101D40)
+                                : Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text(
+                            'Save Task',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -783,7 +1170,6 @@ class _MyAppState extends State<MyApp>
                   label: 'Tasks',
                   icon: Icons.add_task_rounded,
                   onTap: () => _selectPage(0),
-                  showPlus: true,
                 ),
               ),
 
@@ -817,7 +1203,6 @@ class _MyAppState extends State<MyApp>
     required String label,
     required IconData icon,
     required VoidCallback onTap,
-    bool showPlus = false,
     bool animatedClock = false,
   }) {
     final bool isSelected =
@@ -869,45 +1254,7 @@ class _MyAppState extends State<MyApp>
                       color: itemColor,
                     ),
 
-                  if (showPlus)
-                    Positioned(
-                      right: -15,
-                      top: -5,
-                      child: AnimatedBuilder(
-                        animation: _animationController,
-                        builder: (context, child) {
-                          return Transform.scale(
-                            scale: 0.90 +
-                                (_animationController.value * 0.18),
-                            child: child,
-                          );
-                        },
-                        child: GestureDetector(
-                          onTap: _insideProject ? _addTask : null,
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFC857),
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFFFFC857)
-                                      .withValues(alpha: 0.65),
-                                  blurRadius: 12,
-                                  spreadRadius: 2,
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.add_rounded,
-                              size: 19,
-                              color: Color(0xFF101D40),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+
                 ],
               ),
             ),
