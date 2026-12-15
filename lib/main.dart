@@ -46,6 +46,7 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp>
     with TickerProviderStateMixin {
   bool _isDarkMode = true;
+  bool _isMoonNight = false; // Toggles only the floating moon holder.
   bool _showAccountMenu = false;
   bool _showCreateProject = false;
   bool _showCreateTask = false;
@@ -157,10 +158,11 @@ class _MyAppState extends State<MyApp>
     );
   }
 
-  // THEME
+  // FLOATING MOON HOLDER APPEARANCE
+  // The main app background stays dark; only the circular holder changes.
   void _toggleTheme() {
     setState(() {
-      _isDarkMode = !_isDarkMode;
+      _isMoonNight = !_isMoonNight;
     });
   }
 
@@ -1045,6 +1047,10 @@ class _MyAppState extends State<MyApp>
   // =========================================================
 
   Widget _buildThemeButton() {
+    final Color holderColor = _isMoonNight
+        ? const Color(0xFF06132D)
+        : Colors.white;
+
     return AnimatedBuilder(
       animation: _animationController,
       builder: (context, child) {
@@ -1056,17 +1062,20 @@ class _MyAppState extends State<MyApp>
           ),
         );
       },
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
         width: 44,
         height: 44,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.white,
+          color: holderColor,
           boxShadow: [
             BoxShadow(
-              color: Colors.white.withValues(alpha: 0.30),
-              blurRadius: 18,
-              spreadRadius: 3,
+              color: (_isMoonNight ? const Color(0xFFB8D8FF) : Colors.white)
+                  .withValues(alpha: _isMoonNight ? 0.42 : 0.30),
+              blurRadius: _isMoonNight ? 20 : 18,
+              spreadRadius: _isMoonNight ? 3 : 3,
             ),
           ],
         ),
@@ -1076,15 +1085,54 @@ class _MyAppState extends State<MyApp>
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: _toggleTheme,
-            child: const Center(
-              child: Icon(
-                Icons.dark_mode_outlined,
-                size: 25,
-                color: Color(0xFF101D40),
-              ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Tiny stars appear only when the holder is in night mode.
+                if (_isMoonNight) ...[
+                  Positioned(
+                    top: 8,
+                    left: 10,
+                    child: _buildMoonStar(3),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 8,
+                    child: _buildMoonStar(2),
+                  ),
+                  Positioned(
+                    bottom: 9,
+                    left: 8,
+                    child: _buildMoonStar(2),
+                  ),
+                  Positioned(
+                    bottom: 7,
+                    right: 11,
+                    child: _buildMoonStar(3),
+                  ),
+                ],
+                Icon(
+                  Icons.dark_mode_outlined,
+                  size: 25,
+                  color: _isMoonNight
+                      ? Colors.white
+                      : const Color(0xFF101D40),
+                ),
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildMoonStar(double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
       ),
     );
   }
