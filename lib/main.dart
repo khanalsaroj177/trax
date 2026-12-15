@@ -1,7 +1,52 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FivePointStarPainter extends CustomPainter {
+  const _FivePointStarPainter({required this.glow});
+
+  final double glow;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = size.shortestSide / 2;
+    final innerRadius = outerRadius * 0.43;
+    final path = Path();
+
+    for (int i = 0; i < 10; i++) {
+      final radius = i.isEven ? outerRadius : innerRadius;
+      final angle = -math.pi / 2 + (i * math.pi / 5);
+      final point = Offset(
+        center.dx + math.cos(angle) * radius,
+        center.dy + math.sin(angle) * radius,
+      );
+      if (i == 0) {
+        path.moveTo(point.dx, point.dy);
+      } else {
+        path.lineTo(point.dx, point.dy);
+      }
+    }
+    path.close();
+
+    final glowPaint = Paint()
+      ..color = const Color(0xFFB9DDFF).withValues(alpha: 0.9)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, glow);
+    canvas.drawPath(path, glowPaint);
+
+    final starPaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(path, starPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _FivePointStarPainter oldDelegate) {
+    return oldDelegate.glow != glow;
+  }
+}
 
 class _TraxTask {
   _TraxTask({
@@ -1088,28 +1133,13 @@ class _MyAppState extends State<MyApp>
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // Tiny stars appear only when the holder is in night mode.
+                // Five-point stars shimmer around the moon in night mode.
                 if (_isMoonNight) ...[
-                  Positioned(
-                    top: 8,
-                    left: 10,
-                    child: _buildMoonStar(3),
-                  ),
-                  Positioned(
-                    top: 12,
-                    right: 8,
-                    child: _buildMoonStar(2),
-                  ),
-                  Positioned(
-                    bottom: 9,
-                    left: 8,
-                    child: _buildMoonStar(2),
-                  ),
-                  Positioned(
-                    bottom: 7,
-                    right: 11,
-                    child: _buildMoonStar(3),
-                  ),
+                  Positioned(top: 6, left: 8, child: _buildMoonStar(8, phase: 0.0)),
+                  Positioned(top: 7, right: 7, child: _buildMoonStar(7, phase: 1.1)),
+                  Positioned(top: 19, left: 4, child: _buildMoonStar(6, phase: 2.0)),
+                  Positioned(bottom: 6, left: 10, child: _buildMoonStar(7, phase: 2.8)),
+                  Positioned(bottom: 8, right: 6, child: _buildMoonStar(8, phase: 4.0)),
                 ],
                 Icon(
                   Icons.dark_mode_outlined,
@@ -1126,14 +1156,29 @@ class _MyAppState extends State<MyApp>
     );
   }
 
-  Widget _buildMoonStar(double size) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-      ),
+  Widget _buildMoonStar(double size, {double phase = 0}) {
+    return AnimatedBuilder(
+      animation: _animationController,
+      builder: (context, child) {
+        final pulse = (math.sin((_animationController.value * 2 * math.pi) + phase) + 1) / 2;
+        final scale = 0.78 + (pulse * 0.42);
+        return Opacity(
+          opacity: 0.48 + (pulse * 0.52),
+          child: Transform.rotate(
+            angle: (_animationController.value * 2 * math.pi) + phase,
+            child: Transform.scale(
+              scale: scale,
+              child: SizedBox(
+                width: size,
+                height: size,
+                child: CustomPaint(
+                  painter: _FivePointStarPainter(glow: 3.0 + (pulse * 3.0)),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
