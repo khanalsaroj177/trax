@@ -132,8 +132,12 @@ class _MyAppState extends State<MyApp>
   bool _isLoadingProjects = true;
   bool _insideProject = false;
 
-  // NEW: Controls the delete button for the selected project.
+  // Swipe-to-delete state.
   bool _showProjectDelete = false;
+
+  // NEW: Project awaiting confirmation.
+  bool _showDeleteConfirmation = false;
+  String? _projectPendingDeletion;
 
   int _selectedIndex = -1;
   int _selectedProjectIndex = 0;
@@ -260,25 +264,58 @@ class _MyAppState extends State<MyApp>
   }
 
   // =========================================================
-  // NEW: DELETE SELECTED PROJECT
+  // DELETE CONFIRMATION
   // =========================================================
 
-  Future<void> _deleteSelectedProject() async {
+  // Clicking the trash icon opens the confirmation popup.
+  // It does NOT delete anything yet.
+  void _openDeleteConfirmation() {
     if (_insideProject ||
         _projects.isEmpty ||
-        !_showProjectDelete) {
+        !_showProjectDelete ||
+        _selectedProjectIndex >= _projects.length) {
       return;
     }
 
-    final int deletedIndex = _selectedProjectIndex;
-    final String deletedProject = _projects[deletedIndex];
+    setState(() {
+      _projectPendingDeletion =
+          _projects[_selectedProjectIndex];
+      _showDeleteConfirmation = true;
+    });
+  }
+
+  // NO: Close popup and keep the project.
+  void _cancelDeleteProject() {
+    setState(() {
+      _showDeleteConfirmation = false;
+      _projectPendingDeletion = null;
+      _showProjectDelete = false;
+    });
+  }
+
+  // YES: Permanently delete the confirmed project.
+  Future<void> _confirmDeleteProject() async {
+    final project = _projectPendingDeletion;
+
+    if (!_showDeleteConfirmation || project == null) {
+      return;
+    }
+
+    final deletedIndex = _projects.indexOf(project);
+
+    if (deletedIndex == -1) {
+      _cancelDeleteProject();
+      return;
+    }
 
     setState(() {
       _projects.removeAt(deletedIndex);
 
-      // Remove all tasks belonging to this project.
-      _tasksByProject.remove(deletedProject);
+      // Remove tasks belonging to the deleted project.
+      _tasksByProject.remove(project);
 
+      _showDeleteConfirmation = false;
+      _projectPendingDeletion = null;
       _showProjectDelete = false;
 
       if (_projects.isEmpty) {
@@ -290,7 +327,7 @@ class _MyAppState extends State<MyApp>
       }
     });
 
-    // Move the wheel to the remaining selected project.
+    // Return the wheel to a valid selected project.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _projects.isEmpty) return;
 
@@ -311,8 +348,227 @@ class _MyAppState extends State<MyApp>
 
     messenger.showSnackBar(
       SnackBar(
-        content: Text('$deletedProject deleted successfully'),
+        content: Text('$project deleted successfully'),
         duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  // NEW: Centered confirmation popup.
+  Widget _buildDeleteConfirmationOverlay() {
+    return Positioned.fill(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Block interaction with the project list.
+          Positioned.fill(
+            child: ModalBarrier(
+              color: Colors.black.withValues(alpha: 0.65),
+              dismissible: false,
+            ),
+          ),
+
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 16,
+              ),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.82, end: 1.0),
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutBack,
+                builder: (context, scale, child) {
+                  return Transform.scale(
+                    scale: scale,
+                    child: child,
+                  );
+                },
+                child: Container(
+                  width: 330,
+                  padding: const EdgeInsets.fromLTRB(
+                    24, 25, 24, 22,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _panelColor,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(
+                      color: const Color(0xFFFF6262)
+                          .withValues(alpha: 0.55),
+                      width: 1.3,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: 0.4,
+                        ),
+                        blurRadius: 30,
+                        spreadRadius: 3,
+                      ),
+                      BoxShadow(
+                        color: const Color(0xFFFF4055)
+                            .withValues(alpha: 0.12),
+                        blurRadius: 18,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Red circular delete symbol.
+                      Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xFFFF8585),
+                              Color(0xFFE83E50),
+                              Color(0xFFB91F38),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: const Color(0xFFFFA0A0),
+                            width: 1.3,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFFF4055)
+                                  .withValues(alpha: 0.35),
+                              blurRadius: 15,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.white,
+                          size: 31,
+                        ),
+                      ),
+
+                      const SizedBox(height: 17),
+
+                      Text(
+                        'Delete project?',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 23,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                          color: _textColor,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      Text(
+                        'Are you sure you want to delete',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: _textColor,
+                        ),
+                      ),
+
+                      const SizedBox(height: 5),
+
+                      Text(
+                        _projectPendingDeletion ?? '',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: _activeColor,
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      Text(
+                        'All tasks in this project will also '
+                        'be permanently deleted.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: _inactiveColor,
+                        ),
+                      ),
+
+                      const SizedBox(height: 23),
+
+                      Row(
+                        children: [
+                          // NO: Keep project.
+                          Expanded(
+                            child: SizedBox(
+                              height: 48,
+                              child: OutlinedButton(
+                                onPressed: _cancelDeleteProject,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: _textColor,
+                                  side: BorderSide(
+                                    color: _inactiveColor
+                                        .withValues(alpha: 0.7),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'No',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(width: 12),
+
+                          // YES: Delete project.
+                          Expanded(
+                            child: SizedBox(
+                              height: 48,
+                              child: ElevatedButton(
+                                onPressed: _confirmDeleteProject,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor:
+                                      const Color(0xFFE83E50),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Yes',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -332,7 +588,7 @@ class _MyAppState extends State<MyApp>
   // =========================================================
 
   void _selectPage(int index) {
-    if (!_insideProject) return;
+    if (!_insideProject || _showDeleteConfirmation) return;
 
     setState(() {
       _selectedIndex = index;
@@ -348,7 +604,7 @@ class _MyAppState extends State<MyApp>
   }
 
   void _selectProject() {
-    if (_projects.isEmpty) return;
+    if (_projects.isEmpty || _showDeleteConfirmation) return;
 
     setState(() {
       _insideProject = true;
@@ -459,8 +715,6 @@ class _MyAppState extends State<MyApp>
   Future<void> _createProject() async {
     final String projectName = _projectController.text.trim();
 
-    // Project names must be unique because tasks are
-    // stored using the project name as the key.
     final bool alreadyExists = _projects.any(
       (project) =>
           project.toLowerCase() == projectName.toLowerCase(),
@@ -595,6 +849,10 @@ class _MyAppState extends State<MyApp>
 
                 if (_showCreateTask)
                   _buildCreateTaskOverlay(),
+
+                // NEW: Confirmation appears above the list.
+                if (_showDeleteConfirmation)
+                  _buildDeleteConfirmationOverlay(),
               ],
             ),
           ),
@@ -733,223 +991,196 @@ class _MyAppState extends State<MyApp>
       );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            // Selected project oval.
-            Positioned(
-              left: 20,
-              right: 20,
-              child: Container(
-                height: 68,
-                decoration: BoxDecoration(
-                  color: _isDarkMode
-                      ? const Color(0xFF1D3158)
-                      : const Color(0xFFEAF6FF),
-                  borderRadius: BorderRadius.circular(40),
-                  border: Border.all(
-                    color: _activeColor.withValues(alpha: 0.65),
-                    width: 1.3,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _activeColor.withValues(
-                        alpha: 0.13,
-                      ),
-                      blurRadius: 18,
-                      spreadRadius: 1,
-                    ),
-                  ],
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        // Selected project oval.
+        Positioned(
+          left: 20,
+          right: 20,
+          child: Container(
+            height: 68,
+            decoration: BoxDecoration(
+              color: _isDarkMode
+                  ? const Color(0xFF1D3158)
+                  : const Color(0xFFEAF6FF),
+              borderRadius: BorderRadius.circular(40),
+              border: Border.all(
+                color: _activeColor.withValues(alpha: 0.65),
+                width: 1.3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: _activeColor.withValues(alpha: 0.13),
+                  blurRadius: 18,
+                  spreadRadius: 1,
                 ),
-              ),
+              ],
             ),
+          ),
+        ),
 
-            // Vertical scrolling remains unchanged.
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 24,
-              ),
-              child: ListWheelScrollView.useDelegate(
-                controller: _projectScrollController,
-                itemExtent: 72,
-                diameterRatio: 2.5,
-                perspective: 0.002,
-                physics: const FixedExtentScrollPhysics(),
-                onSelectedItemChanged: (index) {
-                  if (index == _selectedProjectIndex) {
-                    return;
-                  }
+        // Vertical scrolling.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: ListWheelScrollView.useDelegate(
+            controller: _projectScrollController,
+            itemExtent: 72,
+            diameterRatio: 2.5,
+            perspective: 0.002,
+            physics: const FixedExtentScrollPhysics(),
+            onSelectedItemChanged: (index) {
+              if (index == _selectedProjectIndex) {
+                return;
+              }
 
-                  setState(() {
-                    _selectedProjectIndex = index;
+              setState(() {
+                _selectedProjectIndex = index;
+                _showProjectDelete = false;
+              });
+            },
+            childDelegate: ListWheelChildBuilderDelegate(
+              childCount: _projects.length,
+              builder: (context, index) {
+                final bool selected =
+                    index == _selectedProjectIndex;
 
-                    // Hide delete when selection changes.
-                    _showProjectDelete = false;
-                  });
-                },
-                childDelegate: ListWheelChildBuilderDelegate(
-                  childCount: _projects.length,
-                  builder: (context, index) {
-                    final bool selected =
-                        index == _selectedProjectIndex;
-
-                    return AnimatedDefaultTextStyle(
-                      duration: const Duration(
-                        milliseconds: 200,
-                      ),
-                      style: TextStyle(
-                        fontSize: selected ? 20 : 16,
-                        fontWeight: selected
-                            ? FontWeight.w800
-                            : FontWeight.w500,
-                        color: selected
-                            ? _textColor
-                            : _inactiveColor.withValues(
-                                alpha: 0.65,
-                              ),
-                        letterSpacing: selected ? 0.2 : 0,
-                      ),
-                      child: Center(
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            left: 12,
-                            right: selected
-                                ? (_showProjectDelete ? 112 : 58)
-                                : 12,
-                          ),
-                          child: Text(
-                            _projects[index],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-
-            // NEW: Horizontal swipe detector over the
-            // selected project only.
-            //
-            // Horizontal gestures reveal or hide delete.
-            // Vertical gestures remain with the wheel.
-            Positioned(
-              left: 20,
-              right: 20,
-              height: 68,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-
-                onHorizontalDragEnd: (details) {
-                  final velocity =
-                      details.primaryVelocity ?? 0;
-
-                  if (velocity.abs() < 50) return;
-
-                  setState(() {
-                    _showProjectDelete =
-                        !_showProjectDelete;
-                  });
-                },
-
-                onTap: () {
-                  if (_showProjectDelete) {
-                    setState(() {
-                      _showProjectDelete = false;
-                    });
-                  } else {
-                    _selectProject();
-                  }
-                },
-
-                child: const SizedBox.expand(),
-              ),
-            ),
-
-            // NEW: Delete and check buttons.
-            Positioned(
-              right: 25,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(
-                      milliseconds: 250,
-                    ),
-                    transitionBuilder: (child, animation) {
-                      return FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: animation,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: _showProjectDelete
-                        ? Padding(
-                            key: const ValueKey('delete'),
-                            padding: const EdgeInsets.only(
-                              right: 7,
-                            ),
-                            child: _buildDeleteProjectButton(),
-                          )
-                        : const SizedBox.shrink(
-                            key: ValueKey('hidden'),
-                          ),
-                  ),
-
-                  // Existing circular check button.
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _selectProject,
-                    child: AnimatedContainer(
-                      duration: const Duration(
-                        milliseconds: 250,
-                      ),
-                      width: 49,
-                      height: 49,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _backgroundColor,
-                        border: Border.all(
-                          color: _activeColor.withValues(
+                return AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 200),
+                  style: TextStyle(
+                    fontSize: selected ? 20 : 16,
+                    fontWeight: selected
+                        ? FontWeight.w800
+                        : FontWeight.w500,
+                    color: selected
+                        ? _textColor
+                        : _inactiveColor.withValues(
                             alpha: 0.65,
                           ),
-                          width: 1.3,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _activeColor.withValues(
-                              alpha: 0.20,
-                            ),
-                            blurRadius: 13,
-                            spreadRadius: 1,
-                          ),
-                        ],
+                    letterSpacing: selected ? 0.2 : 0,
+                  ),
+                  child: Center(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: 12,
+                        right: selected
+                            ? (_showProjectDelete ? 112 : 58)
+                            : 12,
                       ),
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 28,
-                        color: _textColor,
+                      child: Text(
+                        _projects[index],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
-          ],
-        );
-      },
+          ),
+        ),
+
+        // Horizontal swipe on selected project.
+        Positioned(
+          left: 20,
+          right: 20,
+          height: 68,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+
+              if (velocity.abs() < 50) return;
+
+              setState(() {
+                _showProjectDelete = !_showProjectDelete;
+              });
+            },
+            onTap: () {
+              if (_showProjectDelete) {
+                setState(() {
+                  _showProjectDelete = false;
+                });
+              } else {
+                _selectProject();
+              }
+            },
+            child: const SizedBox.expand(),
+          ),
+        ),
+
+        // Delete and check buttons.
+        Positioned(
+          right: 25,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                transitionBuilder: (child, animation) {
+                  return FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: animation,
+                      child: child,
+                    ),
+                  );
+                },
+                child: _showProjectDelete
+                    ? Padding(
+                        key: const ValueKey('delete'),
+                        padding: const EdgeInsets.only(right: 7),
+                        child: _buildDeleteProjectButton(),
+                      )
+                    : const SizedBox.shrink(
+                        key: ValueKey('hidden'),
+                      ),
+              ),
+
+              // Circular check button.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _selectProject,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  width: 49,
+                  height: 49,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _backgroundColor,
+                    border: Border.all(
+                      color: _activeColor.withValues(
+                        alpha: 0.65,
+                      ),
+                      width: 1.3,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _activeColor.withValues(
+                          alpha: 0.20,
+                        ),
+                        blurRadius: 13,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 28,
+                    color: _textColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
   // =========================================================
-  // NEW: CIRCULAR DELETE PROJECT BUTTON
+  // CIRCULAR DELETE PROJECT BUTTON
   // =========================================================
 
   Widget _buildDeleteProjectButton() {
@@ -960,7 +1191,10 @@ class _MyAppState extends State<MyApp>
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: _deleteSelectedProject,
+
+          // CHANGED: Open confirmation instead of deleting.
+          onTap: _openDeleteConfirmation,
+
           child: Container(
             width: 44,
             height: 44,
