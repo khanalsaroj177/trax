@@ -4,6 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// =========================================================
+// ANIMATED FIVE-POINT STAR
+// =========================================================
+
 class _FivePointStarPainter extends CustomPainter {
   const _FivePointStarPainter({required this.glow});
 
@@ -18,27 +22,39 @@ class _FivePointStarPainter extends CustomPainter {
 
     for (int i = 0; i < 10; i++) {
       final radius = i.isEven ? outerRadius : innerRadius;
-      final angle = -math.pi / 2 + (i * math.pi / 5);
+      final angle = -math.pi / 2 + i * math.pi / 5;
+
       final point = Offset(
         center.dx + math.cos(angle) * radius,
         center.dy + math.sin(angle) * radius,
       );
+
       if (i == 0) {
         path.moveTo(point.dx, point.dy);
       } else {
         path.lineTo(point.dx, point.dy);
       }
     }
+
     path.close();
 
     final glowPaint = Paint()
       ..color = const Color(0xFFB9DDFF).withValues(alpha: 0.9)
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, glow);
+
     canvas.drawPath(path, glowPaint);
 
     final starPaint = Paint()
-      ..color = Colors.white
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Colors.white,
+          Color(0xFFB9DDFF),
+        ],
+      ).createShader(Offset.zero & size)
       ..style = PaintingStyle.fill;
+
     canvas.drawPath(path, starPaint);
   }
 
@@ -48,18 +64,35 @@ class _FivePointStarPainter extends CustomPainter {
   }
 }
 
+// =========================================================
+// TASK MODEL
+// =========================================================
+
 class _TraxTask {
-  _TraxTask({required this.id, required this.name, this.status = 0});
+  _TraxTask({
+    required this.id,
+    required this.name,
+    this.status = 0,
+  });
 
   final String id;
   final String name;
-  int status; // 0 = Tasks, 1 = On Progress, 2 = Completed.
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'status': status};
+  // 0 = Tasks
+  // 1 = On Progress
+  // 2 = Completed
+  int status;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'status': status,
+      };
 
   factory _TraxTask.fromJson(Map<String, dynamic> json) {
     final rawStatus = json['status'];
     final status = rawStatus is int ? rawStatus : 0;
+
     return _TraxTask(
       id: json['id']?.toString() ??
           DateTime.now().microsecondsSinceEpoch.toString(),
@@ -68,6 +101,10 @@ class _TraxTask {
     );
   }
 }
+
+// =========================================================
+// MAIN
+// =========================================================
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -81,23 +118,31 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
+class _MyAppState extends State<MyApp>
+    with TickerProviderStateMixin {
   bool _isDarkMode = true;
-  bool _isMoonNight = false; // Toggles only the floating moon holder.
+  bool _isMoonNight = false;
+
   bool _showAccountMenu = false;
   bool _showCreateProject = false;
   bool _showCreateTask = false;
+
   bool _taskNameError = false;
   bool _projectNameError = false;
   bool _isLoadingProjects = true;
   bool _insideProject = false;
 
-  // -1 means no bottom menu is selected.
+  // NEW: Controls the delete button for the selected project.
+  bool _showProjectDelete = false;
+
   int _selectedIndex = -1;
   int _selectedProjectIndex = 0;
 
-  final TextEditingController _projectController = TextEditingController();
-  final TextEditingController _taskController = TextEditingController();
+  final TextEditingController _projectController =
+      TextEditingController();
+
+  final TextEditingController _taskController =
+      TextEditingController();
 
   final FixedExtentScrollController _projectScrollController =
       FixedExtentScrollController();
@@ -123,12 +168,24 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 2200),
     )..repeat(reverse: true);
 
-    _floatAnimation = Tween<double>(begin: -4, end: 4).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
+    _floatAnimation = Tween<double>(
+      begin: -4,
+      end: 4,
+    ).animate(
+      CurvedAnimation(
+        parent: _animationController,
+        curve: Curves.easeInOut,
+      ),
     );
 
-    _scaleAnimation = Tween<double>(begin: 0.96, end: 1.05).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
+    _scaleAnimation = Tween<double>(
+      begin: 0.96,
+      end: 1.05,
+    ).animate(
+      CurvedAnimation(
+        parent: _animationController,
+        curve: Curves.easeInOut,
+      ),
     );
 
     _clockController = AnimationController(
@@ -139,59 +196,141 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     _loadProjects();
   }
 
-  // LOAD SAVED PROJECTS
+  // =========================================================
+  // LOAD AND SAVE PROJECTS
+  // =========================================================
+
   Future<void> _loadProjects() async {
     final prefs = await SharedPreferences.getInstance();
 
-    final savedProjects = prefs.getStringList(_storageKey) ?? [];
+    final savedProjects =
+        prefs.getStringList(_storageKey) ?? [];
+
     final savedTasksJson = prefs.getString(_tasksStorageKey);
-    final Map<String, dynamic> decodedTasks = savedTasksJson == null
-        ? <String, dynamic>{}
-        : (jsonDecode(savedTasksJson) as Map<String, dynamic>);
+
+    final Map<String, dynamic> decodedTasks =
+        savedTasksJson == null
+            ? <String, dynamic>{}
+            : (jsonDecode(savedTasksJson)
+                as Map<String, dynamic>);
 
     if (!mounted) return;
 
     setState(() {
       _projects.addAll(savedProjects);
+
       for (final project in _projects) {
-        final rawTasks = decodedTasks[project] as List<dynamic>? ?? [];
+        final rawTasks =
+            decodedTasks[project] as List<dynamic>? ?? [];
+
         _tasksByProject[project] = rawTasks
             .map(
-              (item) =>
-                  _TraxTask.fromJson(Map<String, dynamic>.from(item as Map)),
+              (item) => _TraxTask.fromJson(
+                Map<String, dynamic>.from(item as Map),
+              ),
             )
             .toList();
       }
+
       _isLoadingProjects = false;
       _selectedProjectIndex = 0;
+      _showProjectDelete = false;
     });
   }
 
-  // SAVE PROJECTS
   Future<void> _saveProjects() async {
     final prefs = await SharedPreferences.getInstance();
 
-    await prefs.setStringList(_storageKey, _projects);
+    await prefs.setStringList(
+      _storageKey,
+      List<String>.from(_projects),
+    );
+
     await prefs.setString(
       _tasksStorageKey,
       jsonEncode(
         _tasksByProject.map(
-          (project, tasks) =>
-              MapEntry(project, tasks.map((task) => task.toJson()).toList()),
+          (project, tasks) => MapEntry(
+            project,
+            tasks.map((task) => task.toJson()).toList(),
+          ),
         ),
       ),
     );
   }
 
-  // FLOATING MOON HOLDER APPEARANCE
-  // The main app background stays dark; only the circular holder changes.
+  // =========================================================
+  // NEW: DELETE SELECTED PROJECT
+  // =========================================================
+
+  Future<void> _deleteSelectedProject() async {
+    if (_insideProject ||
+        _projects.isEmpty ||
+        !_showProjectDelete) {
+      return;
+    }
+
+    final int deletedIndex = _selectedProjectIndex;
+    final String deletedProject = _projects[deletedIndex];
+
+    setState(() {
+      _projects.removeAt(deletedIndex);
+
+      // Remove all tasks belonging to this project.
+      _tasksByProject.remove(deletedProject);
+
+      _showProjectDelete = false;
+
+      if (_projects.isEmpty) {
+        _selectedProjectIndex = 0;
+      } else if (deletedIndex >= _projects.length) {
+        _selectedProjectIndex = _projects.length - 1;
+      } else {
+        _selectedProjectIndex = deletedIndex;
+      }
+    });
+
+    // Move the wheel to the remaining selected project.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _projects.isEmpty) return;
+
+      if (_projectScrollController.hasClients) {
+        _projectScrollController.jumpToItem(
+          _selectedProjectIndex,
+        );
+      }
+    });
+
+    await _saveProjects();
+
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+
+    messenger.hideCurrentSnackBar();
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('$deletedProject deleted successfully'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  // =========================================================
+  // FLOATING MOON HOLDER
+  // =========================================================
+
   void _toggleTheme() {
     setState(() {
       _isMoonNight = !_isMoonNight;
     });
   }
 
+  // =========================================================
   // NAVIGATION
+  // =========================================================
+
   void _selectPage(int index) {
     if (!_insideProject) return;
 
@@ -200,27 +339,31 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     });
   }
 
-  // RETURN TO PROJECT SELECTION
   void _goBackToProjects() {
     setState(() {
       _insideProject = false;
       _selectedIndex = -1;
+      _showProjectDelete = false;
     });
   }
 
-  // SELECT PROJECT
   void _selectProject() {
     if (_projects.isEmpty) return;
 
     setState(() {
       _insideProject = true;
       _selectedIndex = 0;
+      _showProjectDelete = false;
     });
   }
 
+  // =========================================================
   // TASK CREATION AND STATUS MANAGEMENT
+  // =========================================================
+
   void _openCreateTask() {
     _taskController.clear();
+
     setState(() {
       _taskNameError = false;
       _showCreateTask = true;
@@ -232,55 +375,78 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
       _showCreateTask = false;
       _taskNameError = false;
     });
+
     _taskController.clear();
   }
 
   Future<void> _createTask() async {
     final name = _taskController.text.trim();
+
     if (name.isEmpty) {
       setState(() => _taskNameError = true);
       return;
     }
+
     if (!_insideProject || _projects.isEmpty) return;
 
     final project = _projects[_selectedProjectIndex];
+
     setState(() {
       _tasksByProject.putIfAbsent(project, () => []);
+
       _tasksByProject[project]!.add(
         _TraxTask(
           id: DateTime.now().microsecondsSinceEpoch.toString(),
           name: name,
         ),
       );
+
       _showCreateTask = false;
       _taskNameError = false;
     });
+
     _taskController.clear();
+
     await _saveProjects();
   }
 
-  Future<void> _moveTask(_TraxTask task, int newStatus) async {
+  Future<void> _moveTask(
+    _TraxTask task,
+    int newStatus,
+  ) async {
     if (!_insideProject || _projects.isEmpty) return;
+
     final project = _projects[_selectedProjectIndex];
     final tasks = _tasksByProject[project] ?? [];
-    final index = tasks.indexWhere((item) => item.id == task.id);
+
+    final index = tasks.indexWhere(
+      (item) => item.id == task.id,
+    );
+
     if (index == -1) return;
-    setState(() => tasks[index].status = newStatus);
+
+    setState(() {
+      tasks[index].status = newStatus;
+    });
+
     await _saveProjects();
   }
 
-  // OPEN PROJECT CREATION
+  // =========================================================
+  // PROJECT CREATION
+  // =========================================================
+
   void _openCreateProject() {
     _projectController.clear();
 
     setState(() {
       _projectNameError = false;
       _showAccountMenu = false;
+      _showProjectDelete = false;
       _showCreateProject = true;
     });
   }
 
-  // CLOSE PROJECT CREATION
   void _closeCreateProject() {
     setState(() {
       _showCreateProject = false;
@@ -290,11 +456,17 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     _projectController.clear();
   }
 
-  // CREATE PROJECT
   Future<void> _createProject() async {
     final String projectName = _projectController.text.trim();
 
-    if (projectName.isEmpty) {
+    // Project names must be unique because tasks are
+    // stored using the project name as the key.
+    final bool alreadyExists = _projects.any(
+      (project) =>
+          project.toLowerCase() == projectName.toLowerCase(),
+    );
+
+    if (projectName.isEmpty || alreadyExists) {
       setState(() {
         _projectNameError = true;
       });
@@ -307,6 +479,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
       _selectedProjectIndex = _projects.length - 1;
       _showCreateProject = false;
       _projectNameError = false;
+      _showProjectDelete = false;
     });
 
     _projectController.clear();
@@ -315,8 +488,9 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
 
     if (!mounted) return;
 
-    // Move the wheel to the newly created project.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
       if (_projectScrollController.hasClients) {
         _projectScrollController.animateToItem(
           _selectedProjectIndex,
@@ -334,7 +508,6 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     );
   }
 
-  // CLOSE ACCOUNT MENU
   void _closeAccountMenu() {
     setState(() {
       _showAccountMenu = false;
@@ -348,23 +521,37 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     _projectController.dispose();
     _taskController.dispose();
     _projectScrollController.dispose();
+
     super.dispose();
   }
 
+  // =========================================================
   // COLORS
-  Color get _backgroundColor =>
-      _isDarkMode ? const Color(0xFF101D40) : const Color(0xFFADD8F0);
+  // =========================================================
 
-  Color get _activeColor =>
-      _isDarkMode ? const Color(0xFF64D8FF) : const Color(0xFF075B9A);
+  Color get _backgroundColor => _isDarkMode
+      ? const Color(0xFF101D40)
+      : const Color(0xFFADD8F0);
 
-  Color get _inactiveColor =>
-      _isDarkMode ? Colors.white60 : const Color(0xFF53677F);
+  Color get _activeColor => _isDarkMode
+      ? const Color(0xFF64D8FF)
+      : const Color(0xFF075B9A);
 
-  Color get _textColor => _isDarkMode ? Colors.white : const Color(0xFF101D40);
+  Color get _inactiveColor => _isDarkMode
+      ? Colors.white60
+      : const Color(0xFF53677F);
 
-  Color get _panelColor =>
-      _isDarkMode ? const Color(0xFF192A4D) : const Color(0xFFF5FAFF);
+  Color get _textColor => _isDarkMode
+      ? Colors.white
+      : const Color(0xFF101D40);
+
+  Color get _panelColor => _isDarkMode
+      ? const Color(0xFF192A4D)
+      : const Color(0xFFF5FAFF);
+
+  // =========================================================
+  // MAIN APPLICATION
+  // =========================================================
 
   @override
   Widget build(BuildContext context) {
@@ -379,17 +566,20 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
           child: SafeArea(
             child: Stack(
               children: [
-                // MAIN CONTENT
                 Positioned.fill(
                   child: _insideProject
                       ? _buildProjectPage()
                       : _buildProjectSelectionPage(),
                 ),
 
-                // FLOATING MOON BUTTON
-                Positioned(top: 0, right: 5, child: _buildThemeButton()),
+                // Floating moon button.
+                Positioned(
+                  top: 0,
+                  right: 5,
+                  child: _buildThemeButton(),
+                ),
 
-                // ACCOUNT BUTTON IS ONLY AVAILABLE ON THE PROJECT LIST.
+                // Account button only on project list.
                 if (!_insideProject)
                   Positioned(
                     right: 18,
@@ -397,20 +587,18 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                     child: _buildAccountButton(),
                   ),
 
-                // ACCOUNT MENU
-                if (_showAccountMenu) _buildAccountOverlay(),
+                if (_showAccountMenu)
+                  _buildAccountOverlay(),
 
-                // CREATE PROJECT POPUP
-                if (_showCreateProject) _buildCreateProjectOverlay(),
+                if (_showCreateProject)
+                  _buildCreateProjectOverlay(),
 
-                // CREATE TASK POPUP
-                if (_showCreateTask) _buildCreateTaskOverlay(),
+                if (_showCreateTask)
+                  _buildCreateTaskOverlay(),
               ],
             ),
           ),
         ),
-
-        // BOTTOM NAVIGATION
         bottomNavigationBar: _buildBottomNavigation(),
       ),
     );
@@ -423,20 +611,24 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
   Widget _buildProjectSelectionPage() {
     return Stack(
       children: [
-        // HEADER
         Positioned(
           top: 5,
           left: 18,
+          right: 65,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Trax Project',
-                style: TextStyle(
-                  fontSize: 27,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.8,
-                  color: _textColor,
+              Flexible(
+                child: Text(
+                  'Trax Project',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.8,
+                    color: _textColor,
+                  ),
                 ),
               ),
 
@@ -448,7 +640,8 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   animation: _animationController,
                   builder: (context, child) {
                     return Transform.scale(
-                      scale: 0.96 + (_animationController.value * 0.08),
+                      scale: 0.96 +
+                          _animationController.value * 0.08,
                       child: child,
                     );
                   },
@@ -459,20 +652,24 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                       shape: BoxShape.circle,
                       color: _backgroundColor,
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.35),
+                        color: Colors.white.withValues(
+                          alpha: 0.35,
+                        ),
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.white.withValues(alpha: 0.18),
+                          color: Colors.white.withValues(
+                            alpha: 0.18,
+                          ),
                           blurRadius: 12,
                           spreadRadius: 1,
                         ),
                       ],
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.add_rounded,
                       size: 27,
-                      color: Colors.white,
+                      color: _textColor,
                     ),
                   ),
                 ),
@@ -481,17 +678,26 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
           ),
         ),
 
-        // PROJECT LIST AREA
-        Positioned.fill(top: 75, bottom: 20, child: _buildProjectWheel()),
+        Positioned.fill(
+          top: 75,
+          bottom: 20,
+          child: _buildProjectWheel(),
+        ),
       ],
     );
   }
 
-  // VERTICAL PROJECT WHEEL
+  // =========================================================
+  // SCROLLABLE PROJECT WHEEL
+  // =========================================================
+
   Widget _buildProjectWheel() {
     if (_isLoadingProjects) {
       return Center(
-        child: CircularProgressIndicator(color: _activeColor, strokeWidth: 2),
+        child: CircularProgressIndicator(
+          color: _activeColor,
+          strokeWidth: 2,
+        ),
       );
     }
 
@@ -517,7 +723,10 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             const SizedBox(height: 7),
             Text(
               'Tap + to create your first project',
-              style: TextStyle(fontSize: 13, color: _inactiveColor),
+              style: TextStyle(
+                fontSize: 13,
+                color: _inactiveColor,
+              ),
             ),
           ],
         ),
@@ -526,85 +735,90 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        return GestureDetector(
-          // Taps inside the selected oval open the centered project.
-          // Vertical drags are still handled by ListWheelScrollView.
-          behavior: HitTestBehavior.translucent,
-          onTapUp: (details) {
-            final position = details.localPosition;
-            final ovalTop = (constraints.maxHeight - 68) / 2;
-            final ovalBottom = ovalTop + 68;
-
-            final tappedInsideOval =
-                position.dy >= ovalTop &&
-                position.dy <= ovalBottom &&
-                position.dx >= 20 &&
-                position.dx <= constraints.maxWidth - 20;
-
-            if (tappedInsideOval) {
-              _selectProject();
-            }
-          },
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // SELECTED PROJECT OVAL
-              Positioned(
-                left: 20,
-                right: 20,
-                child: Container(
-                  height: 68,
-                  decoration: BoxDecoration(
-                    color: _isDarkMode
-                        ? const Color(0xFF1D3158)
-                        : const Color(0xFFEAF6FF),
-                    borderRadius: BorderRadius.circular(40),
-                    border: Border.all(
-                      color: _activeColor.withValues(alpha: 0.65),
-                      width: 1.3,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _activeColor.withValues(alpha: 0.13),
-                        blurRadius: 18,
-                        spreadRadius: 1,
-                      ),
-                    ],
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            // Selected project oval.
+            Positioned(
+              left: 20,
+              right: 20,
+              child: Container(
+                height: 68,
+                decoration: BoxDecoration(
+                  color: _isDarkMode
+                      ? const Color(0xFF1D3158)
+                      : const Color(0xFFEAF6FF),
+                  borderRadius: BorderRadius.circular(40),
+                  border: Border.all(
+                    color: _activeColor.withValues(alpha: 0.65),
+                    width: 1.3,
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _activeColor.withValues(
+                        alpha: 0.13,
+                      ),
+                      blurRadius: 18,
+                      spreadRadius: 1,
+                    ),
+                  ],
                 ),
               ),
+            ),
 
-              // SCROLLABLE PROJECT NAMES
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: ListWheelScrollView.useDelegate(
-                  controller: _projectScrollController,
-                  itemExtent: 72,
-                  diameterRatio: 2.5,
-                  perspective: 0.002,
-                  physics: const FixedExtentScrollPhysics(),
-                  onSelectedItemChanged: (index) {
-                    setState(() {
-                      _selectedProjectIndex = index;
-                    });
-                  },
-                  childDelegate: ListWheelChildBuilderDelegate(
-                    childCount: _projects.length,
-                    builder: (context, index) {
-                      final bool selected = index == _selectedProjectIndex;
+            // Vertical scrolling remains unchanged.
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24,
+              ),
+              child: ListWheelScrollView.useDelegate(
+                controller: _projectScrollController,
+                itemExtent: 72,
+                diameterRatio: 2.5,
+                perspective: 0.002,
+                physics: const FixedExtentScrollPhysics(),
+                onSelectedItemChanged: (index) {
+                  if (index == _selectedProjectIndex) {
+                    return;
+                  }
 
-                      return AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 200),
-                        style: TextStyle(
-                          fontSize: selected ? 20 : 16,
-                          fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w500,
-                          color: selected
-                              ? _textColor
-                              : _inactiveColor.withValues(alpha: 0.65),
-                          letterSpacing: selected ? 0.2 : 0,
-                        ),
-                        child: Center(
+                  setState(() {
+                    _selectedProjectIndex = index;
+
+                    // Hide delete when selection changes.
+                    _showProjectDelete = false;
+                  });
+                },
+                childDelegate: ListWheelChildBuilderDelegate(
+                  childCount: _projects.length,
+                  builder: (context, index) {
+                    final bool selected =
+                        index == _selectedProjectIndex;
+
+                    return AnimatedDefaultTextStyle(
+                      duration: const Duration(
+                        milliseconds: 200,
+                      ),
+                      style: TextStyle(
+                        fontSize: selected ? 20 : 16,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w500,
+                        color: selected
+                            ? _textColor
+                            : _inactiveColor.withValues(
+                                alpha: 0.65,
+                              ),
+                        letterSpacing: selected ? 0.2 : 0,
+                      ),
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            left: 12,
+                            right: selected
+                                ? (_showProjectDelete ? 112 : 58)
+                                : 12,
+                          ),
                           child: Text(
                             _projects[index],
                             maxLines: 1,
@@ -612,60 +826,186 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                             textAlign: TextAlign.center,
                           ),
                         ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+
+            // NEW: Horizontal swipe detector over the
+            // selected project only.
+            //
+            // Horizontal gestures reveal or hide delete.
+            // Vertical gestures remain with the wheel.
+            Positioned(
+              left: 20,
+              right: 20,
+              height: 68,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+
+                onHorizontalDragEnd: (details) {
+                  final velocity =
+                      details.primaryVelocity ?? 0;
+
+                  if (velocity.abs() < 50) return;
+
+                  setState(() {
+                    _showProjectDelete =
+                        !_showProjectDelete;
+                  });
+                },
+
+                onTap: () {
+                  if (_showProjectDelete) {
+                    setState(() {
+                      _showProjectDelete = false;
+                    });
+                  } else {
+                    _selectProject();
+                  }
+                },
+
+                child: const SizedBox.expand(),
+              ),
+            ),
+
+            // NEW: Delete and check buttons.
+            Positioned(
+              right: 25,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(
+                      milliseconds: 250,
+                    ),
+                    transitionBuilder: (child, animation) {
+                      return FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: animation,
+                          child: child,
+                        ),
                       );
                     },
+                    child: _showProjectDelete
+                        ? Padding(
+                            key: const ValueKey('delete'),
+                            padding: const EdgeInsets.only(
+                              right: 7,
+                            ),
+                            child: _buildDeleteProjectButton(),
+                          )
+                        : const SizedBox.shrink(
+                            key: ValueKey('hidden'),
+                          ),
                   ),
-                ),
-              ),
 
-              // CIRCULAR CHECKMARK
-              Positioned(
-                right: 25,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _selectProject,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    width: 49,
-                    height: 49,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _backgroundColor,
-                      border: Border.all(
-                        color: _activeColor.withValues(alpha: 0.65),
-                        width: 1.3,
+                  // Existing circular check button.
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _selectProject,
+                    child: AnimatedContainer(
+                      duration: const Duration(
+                        milliseconds: 250,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _activeColor.withValues(alpha: 0.20),
-                          blurRadius: 13,
-                          spreadRadius: 1,
+                      width: 49,
+                      height: 49,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _backgroundColor,
+                        border: Border.all(
+                          color: _activeColor.withValues(
+                            alpha: 0.65,
+                          ),
+                          width: 1.3,
                         ),
-                      ],
-                    ),
-                    child: Icon(
-                      Icons.check_rounded,
-                      size: 28,
-                      color: _textColor,
+                        boxShadow: [
+                          BoxShadow(
+                            color: _activeColor.withValues(
+                              alpha: 0.20,
+                            ),
+                            blurRadius: 13,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: 28,
+                        color: _textColor,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
   }
 
   // =========================================================
-  // SELECTED PROJECT PAGES
+  // NEW: CIRCULAR DELETE PROJECT BUTTON
+  // =========================================================
+
+  Widget _buildDeleteProjectButton() {
+    return Tooltip(
+      message: 'Delete project',
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: _deleteSelectedProject,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFFFF7777),
+                  Color(0xFFE83E50),
+                  Color(0xFFB91F38),
+                ],
+              ),
+              border: Border.all(
+                color: const Color(0xFFFFA0A0),
+                width: 1.3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFFF4055)
+                      .withValues(alpha: 0.35),
+                  blurRadius: 14,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.delete_outline_rounded,
+              color: Colors.white,
+              size: 25,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // SELECTED PROJECT PAGE
   // =========================================================
 
   Widget _buildProjectPage() {
     return Stack(
       children: [
-        // PROJECT HEADER WITH BACK BUTTON
         Positioned(
           top: 5,
           left: 12,
@@ -684,9 +1024,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-
               const SizedBox(width: 5),
-
               Expanded(
                 child: Text(
                   _projects[_selectedProjectIndex],
@@ -703,8 +1041,6 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             ],
           ),
         ),
-
-        // PAGE CONTENT
         Positioned.fill(
           top: 75,
           bottom: 15,
@@ -715,12 +1051,14 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
   }
 
   Widget _buildSelectedPageContent() {
-    if (_projects.isEmpty || _selectedProjectIndex >= _projects.length) {
+    if (_projects.isEmpty ||
+        _selectedProjectIndex >= _projects.length) {
       return const SizedBox.shrink();
     }
 
     final project = _projects[_selectedProjectIndex];
     final tasks = _tasksByProject[project] ?? [];
+
     final visibleTasks = tasks
         .where((task) => task.status == _selectedIndex)
         .toList();
@@ -737,19 +1075,21 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                       Icon(
                         _selectedIndex == 0
                             ? Icons.checklist_rounded
-                            : (_selectedIndex == 1
+                            : _selectedIndex == 1
                                 ? Icons.hourglass_empty_rounded
-                                : Icons.task_alt_rounded),
+                                : Icons.task_alt_rounded,
                         size: 43,
-                        color: _inactiveColor.withValues(alpha: 0.55),
+                        color: _inactiveColor.withValues(
+                          alpha: 0.55,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Text(
                         _selectedIndex == 0
                             ? 'No tasks yet'
-                            : (_selectedIndex == 1
+                            : _selectedIndex == 1
                                 ? 'Nothing in progress'
-                                : 'No completed tasks'),
+                                : 'No completed tasks',
                         style: TextStyle(
                           color: _inactiveColor,
                           fontSize: 15,
@@ -760,33 +1100,50 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                         const SizedBox(height: 5),
                         Text(
                           'Tap + to add your first task',
-                          style: TextStyle(color: _inactiveColor, fontSize: 12),
+                          style: TextStyle(
+                            color: _inactiveColor,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ],
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 78),
+                  padding: const EdgeInsets.fromLTRB(
+                    12, 0, 12, 78,
+                  ),
                   itemCount: visibleTasks.length,
                   separatorBuilder: (_, __) => Divider(
                     height: 1,
                     thickness: 0.7,
-                    color: _inactiveColor.withValues(alpha: 0.16),
+                    color: _inactiveColor.withValues(
+                      alpha: 0.16,
+                    ),
                     indent: 13,
                     endIndent: 13,
                   ),
                   itemBuilder: (context, index) {
-                    final task = visibleTasks[index];
-                    return _buildTaskRow(task);
+                    return _buildTaskRow(
+                      visibleTasks[index],
+                    );
                   },
                 ),
         ),
+
         if (_selectedIndex == 0)
-          Positioned(right: 19, bottom: 18, child: _buildAddTaskButton()),
+          Positioned(
+            right: 19,
+            bottom: 18,
+            child: _buildAddTaskButton(),
+          ),
       ],
     );
   }
+
+  // =========================================================
+  // TASK ROW
+  // =========================================================
 
   Widget _buildTaskRow(_TraxTask task) {
     Widget actionButton({
@@ -805,7 +1162,11 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             child: SizedBox(
               width: 42,
               height: 44,
-              child: Icon(icon, size: 23, color: color),
+              child: Icon(
+                icon,
+                size: 23,
+                color: color,
+              ),
             ),
           ),
         ),
@@ -814,7 +1175,10 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
 
     return Container(
       constraints: const BoxConstraints(minHeight: 58),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 5,
+      ),
       child: Row(
         children: [
           Container(
@@ -823,9 +1187,9 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             decoration: BoxDecoration(
               color: task.status == 0
                   ? _activeColor
-                  : (task.status == 1
+                  : task.status == 1
                       ? const Color(0xFFFFC857)
-                      : const Color(0xFF63D6A3)),
+                      : const Color(0xFF63D6A3),
               shape: BoxShape.circle,
             ),
           ),
@@ -888,11 +1252,15 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     );
   }
 
+  // =========================================================
+  // ADD TASK BUTTON
+  // =========================================================
+
   Widget _buildAddTaskButton() {
     return AnimatedBuilder(
       animation: _animationController,
       builder: (context, child) => Transform.scale(
-        scale: 0.96 + (_animationController.value * 0.08),
+        scale: 0.96 + _animationController.value * 0.08,
         child: child,
       ),
       child: Container(
@@ -903,7 +1271,11 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFFFFE29A), Color(0xFFFFB52E), Color(0xFFE89516)],
+            colors: [
+              Color(0xFFFFE29A),
+              Color(0xFFFFB52E),
+              Color(0xFFE89516),
+            ],
           ),
           border: Border.all(
             color: Colors.white.withValues(alpha: 0.75),
@@ -911,7 +1283,8 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFFFC857).withValues(alpha: 0.35),
+              color: const Color(0xFFFFC857)
+                  .withValues(alpha: 0.35),
               blurRadius: 19,
               spreadRadius: 2,
             ),
@@ -939,157 +1312,46 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     );
   }
 
+  // =========================================================
+  // CREATE TASK POPUP
+  // =========================================================
+
   Widget _buildCreateTaskOverlay() {
-    return Positioned.fill(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _closeCreateTask,
-        child: Container(
-          color: Colors.black.withValues(alpha: 0.50),
-          child: Center(
-            child: GestureDetector(
-              onTap: () {},
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0.86, end: 1),
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutBack,
-                builder: (context, scale, child) =>
-                    Transform.scale(scale: scale, child: child),
-                child: Container(
-                  width: 310,
-                  padding: const EdgeInsets.fromLTRB(23, 26, 23, 22),
-                  decoration: BoxDecoration(
-                    color: _panelColor,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: _activeColor.withValues(alpha: 0.32),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.28),
-                        blurRadius: 30,
-                        spreadRadius: 3,
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Create a task',
-                        style: TextStyle(
-                          color: _textColor,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      TextField(
-                        controller: _taskController,
-                        autofocus: true,
-                        maxLength: 20,
-                        textCapitalization: TextCapitalization.sentences,
-                        style: TextStyle(
-                          color: _textColor,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: 'Task name',
-                          hintStyle: TextStyle(
-                            color: _inactiveColor,
-                            fontSize: 14,
-                          ),
-                          counterText: '',
-                          isDense: true,
-                          contentPadding: const EdgeInsets.only(bottom: 10),
-                          enabledBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(
-                              color: _taskNameError
-                                  ? Colors.redAccent
-                                  : _inactiveColor,
-                              width: _taskNameError ? 2 : 1,
-                            ),
-                          ),
-                          focusedBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(
-                              color: _taskNameError
-                                  ? Colors.redAccent
-                                  : _activeColor,
-                              width: 2,
-                            ),
-                          ),
-                        ),
-                        onChanged: (value) {
-                          if (_taskNameError && value.trim().isNotEmpty) {
-                            setState(() => _taskNameError = false);
-                          }
-                        },
-                        onSubmitted: (_) => _createTask(),
-                      ),
-                      if (_taskNameError)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 7),
-                          child: Text(
-                            'Please enter a task name.',
-                            style: TextStyle(
-                              color: Colors.redAccent,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 25),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: _createTask,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _activeColor,
-                            foregroundColor: _isDarkMode
-                                ? const Color(0xFF101D40)
-                                : Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: const Text(
-                            'Save Task',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return _buildCreationOverlay(
+      onClose: _closeCreateTask,
+      title: 'Create a task',
+      hint: 'Task name',
+      controller: _taskController,
+      error: _taskNameError,
+      errorMessage: 'Please enter a task name.',
+      buttonText: 'Save Task',
+      onSave: _createTask,
+      onChanged: (value) {
+        if (_taskNameError && value.trim().isNotEmpty) {
+          setState(() => _taskNameError = false);
+        }
+      },
     );
   }
 
   // =========================================================
-  // FLOATING THEME BUTTON
+  // FLOATING MOON BUTTON
   // =========================================================
 
   Widget _buildThemeButton() {
-    final Color holderColor =
-        _isMoonNight ? const Color(0xFF06132D) : Colors.white;
+    final Color holderColor = _isMoonNight
+        ? const Color(0xFF06132D)
+        : Colors.white;
 
     return AnimatedBuilder(
       animation: _animationController,
       builder: (context, child) {
         return Transform.translate(
           offset: Offset(0, _floatAnimation.value),
-          child: Transform.scale(scale: _scaleAnimation.value, child: child),
+          child: Transform.scale(
+            scale: _scaleAnimation.value,
+            child: child,
+          ),
         );
       },
       child: AnimatedContainer(
@@ -1102,10 +1364,14 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
           color: holderColor,
           boxShadow: [
             BoxShadow(
-              color: (_isMoonNight ? const Color(0xFFB8D8FF) : Colors.white)
-                  .withValues(alpha: _isMoonNight ? 0.42 : 0.30),
+              color: (_isMoonNight
+                      ? const Color(0xFFB8D8FF)
+                      : Colors.white)
+                  .withValues(
+                alpha: _isMoonNight ? 0.42 : 0.30,
+              ),
               blurRadius: _isMoonNight ? 20 : 18,
-              spreadRadius: _isMoonNight ? 3 : 3,
+              spreadRadius: 3,
             ),
           ],
         ),
@@ -1118,7 +1384,6 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // Five-point stars shimmer around the moon in night mode.
                 if (_isMoonNight) ...[
                   Positioned(
                     top: 6,
@@ -1149,7 +1414,9 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                 Icon(
                   Icons.dark_mode_outlined,
                   size: 25,
-                  color: _isMoonNight ? Colors.white : const Color(0xFF101D40),
+                  color: _isMoonNight
+                      ? Colors.white
+                      : const Color(0xFF101D40),
                 ),
               ],
             ),
@@ -1159,25 +1426,39 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildMoonStar(double size, {double phase = 0}) {
+  Widget _buildMoonStar(
+    double size, {
+    double phase = 0,
+  }) {
     return AnimatedBuilder(
       animation: _animationController,
       builder: (context, child) {
-        final pulse =
-            (math.sin((_animationController.value * 2 * math.pi) + phase) + 1) /
-                2;
-        final scale = 0.78 + (pulse * 0.42);
+        final pulse = (
+          math.sin(
+                _animationController.value * 2 * math.pi +
+                    phase,
+              ) +
+              1
+        ) / 2;
+
+        final scale = 0.78 + pulse * 0.42;
+
         return Opacity(
-          opacity: 0.48 + (pulse * 0.52),
+          opacity: 0.48 + pulse * 0.52,
           child: Transform.rotate(
-            angle: (_animationController.value * 2 * math.pi) + phase,
+            angle: _animationController.value *
+                    2 *
+                    math.pi +
+                phase,
             child: Transform.scale(
               scale: scale,
               child: SizedBox(
                 width: size,
                 height: size,
                 child: CustomPaint(
-                  painter: _FivePointStarPainter(glow: 3.0 + (pulse * 3.0)),
+                  painter: _FivePointStarPainter(
+                    glow: 3.0 + pulse * 3.0,
+                  ),
                 ),
               ),
             ),
@@ -1196,6 +1477,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
       onTap: () {
         setState(() {
           _showCreateProject = false;
+          _showProjectDelete = false;
           _showAccountMenu = true;
         });
       },
@@ -1219,7 +1501,11 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             ),
           ],
         ),
-        child: Icon(Icons.person_outline_rounded, size: 27, color: _textColor),
+        child: Icon(
+          Icons.person_outline_rounded,
+          size: 27,
+          color: _textColor,
+        ),
       ),
     );
   }
@@ -1231,7 +1517,9 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
   Widget _buildBottomNavigation() {
     return Container(
       decoration: BoxDecoration(
-        color: _isDarkMode ? const Color(0xFF0B1530) : const Color(0xFFEAF6FF),
+        color: _isDarkMode
+            ? const Color(0xFF0B1530)
+            : const Color(0xFFEAF6FF),
         border: Border(
           top: BorderSide(
             color: _isDarkMode
@@ -1263,7 +1551,6 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   onTap: () => _selectPage(0),
                 ),
               ),
-
               Expanded(
                 child: _buildNavItem(
                   index: 1,
@@ -1273,7 +1560,6 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   animatedClock: true,
                 ),
               ),
-
               Expanded(
                 child: _buildNavItem(
                   index: 2,
@@ -1296,9 +1582,11 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     required VoidCallback onTap,
     bool animatedClock = false,
   }) {
-    final bool isSelected = _insideProject && _selectedIndex == index;
+    final bool isSelected =
+        _insideProject && _selectedIndex == index;
 
-    final Color itemColor = isSelected ? _activeColor : _inactiveColor;
+    final Color itemColor =
+        isSelected ? _activeColor : _inactiveColor;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1322,8 +1610,9 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                       animation: _clockController,
                       builder: (context, child) {
                         return Transform.rotate(
-                          angle:
-                              _clockController.value * 2 * 3.141592653589793,
+                          angle: _clockController.value *
+                              2 *
+                              math.pi,
                           child: child,
                         );
                       },
@@ -1334,26 +1623,32 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                       ),
                     )
                   else
-                    Icon(icon, size: index == 0 ? 31 : 29, color: itemColor),
+                    Icon(
+                      icon,
+                      size: index == 0 ? 31 : 29,
+                      color: itemColor,
+                    ),
                 ],
               ),
             ),
-
             const SizedBox(height: 5),
-
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 250),
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                fontWeight: isSelected
+                    ? FontWeight.w800
+                    : FontWeight.w600,
                 color: itemColor,
                 letterSpacing: 0.2,
               ),
-              child: Text(label, maxLines: 1, textAlign: TextAlign.center),
+              child: Text(
+                label,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+              ),
             ),
-
             const SizedBox(height: 3),
-
             AnimatedContainer(
               duration: const Duration(milliseconds: 300),
               width: isSelected ? 17 : 0,
@@ -1374,10 +1669,50 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
   // =========================================================
 
   Widget _buildCreateProjectOverlay() {
+    final bool duplicate = _projects.any(
+      (project) =>
+          project.toLowerCase() ==
+          _projectController.text.trim().toLowerCase(),
+    );
+
+    return _buildCreationOverlay(
+      onClose: _closeCreateProject,
+      title: 'Name your project',
+      hint: 'Project name',
+      controller: _projectController,
+      error: _projectNameError,
+      errorMessage: duplicate
+          ? 'A project with this name already exists.'
+          : 'Please enter a project name.',
+      buttonText: 'Create',
+      onSave: _createProject,
+      onChanged: (value) {
+        if (_projectNameError && value.trim().isNotEmpty) {
+          setState(() => _projectNameError = false);
+        }
+      },
+    );
+  }
+
+  // =========================================================
+  // SHARED CREATE PROJECT / TASK POPUP
+  // =========================================================
+
+  Widget _buildCreationOverlay({
+    required VoidCallback onClose,
+    required String title,
+    required String hint,
+    required TextEditingController controller,
+    required bool error,
+    required String errorMessage,
+    required String buttonText,
+    required VoidCallback onSave,
+    required ValueChanged<String> onChanged,
+  }) {
     return Positioned.fill(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _closeCreateProject,
+        onTap: onClose,
         child: Container(
           color: Colors.black.withValues(alpha: 0.48),
           child: Center(
@@ -1388,20 +1723,29 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                 duration: const Duration(milliseconds: 300),
                 curve: Curves.easeOutBack,
                 builder: (context, scale, child) {
-                  return Transform.scale(scale: scale, child: child);
+                  return Transform.scale(
+                    scale: scale,
+                    child: child,
+                  );
                 },
                 child: Container(
                   width: 310,
-                  padding: const EdgeInsets.fromLTRB(23, 27, 23, 23),
+                  padding: const EdgeInsets.fromLTRB(
+                    23, 27, 23, 23,
+                  ),
                   decoration: BoxDecoration(
                     color: _panelColor,
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: _activeColor.withValues(alpha: 0.30),
+                      color: _activeColor.withValues(
+                        alpha: 0.30,
+                      ),
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.25),
+                        color: Colors.black.withValues(
+                          alpha: 0.25,
+                        ),
                         blurRadius: 30,
                         spreadRadius: 3,
                       ),
@@ -1409,10 +1753,11 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Name your project',
+                        title,
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
@@ -1420,62 +1765,69 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                           color: _textColor,
                         ),
                       ),
-
                       const SizedBox(height: 25),
-
                       TextField(
-                        controller: _projectController,
+                        controller: controller,
                         autofocus: true,
                         maxLength: 20,
-                        textCapitalization: TextCapitalization.sentences,
+                        textCapitalization:
+                            TextCapitalization.sentences,
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
                           color: _textColor,
                         ),
                         decoration: InputDecoration(
-                          hintText: 'Project name',
+                          hintText: hint,
                           hintStyle: TextStyle(
                             color: _inactiveColor,
                             fontSize: 15,
                           ),
                           counterText: '',
                           isDense: true,
-                          contentPadding: const EdgeInsets.only(bottom: 10),
+                          contentPadding:
+                              const EdgeInsets.only(
+                            bottom: 10,
+                          ),
                           enabledBorder: UnderlineInputBorder(
                             borderSide: BorderSide(
-                              color: _projectNameError
+                              color: error
                                   ? Colors.redAccent
                                   : _inactiveColor,
-                              width: _projectNameError ? 2 : 1,
+                              width: error ? 2 : 1,
                             ),
                           ),
                           focusedBorder: UnderlineInputBorder(
                             borderSide: BorderSide(
-                              color: _projectNameError
+                              color: error
                                   ? Colors.redAccent
                                   : _activeColor,
                               width: 2,
                             ),
                           ),
                         ),
-                        onChanged: (value) {
-                          if (_projectNameError && value.isNotEmpty) {
-                            setState(() {
-                              _projectNameError = false;
-                            });
-                          }
-                        },
-                        onSubmitted: (_) => _createProject(),
+                        onChanged: onChanged,
+                        onSubmitted: (_) => onSave(),
                       ),
-
+                      if (error)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: 7,
+                          ),
+                          child: Text(
+                            errorMessage,
+                            style: const TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: 27),
-
                       SizedBox(
                         width: double.infinity,
                         height: 48,
                         child: ElevatedButton(
-                          onPressed: _createProject,
+                          onPressed: onSave,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _activeColor,
                             foregroundColor: _isDarkMode
@@ -1483,12 +1835,13 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                                 : Colors.white,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius:
+                                  BorderRadius.circular(14),
                             ),
                           ),
-                          child: const Text(
-                            'Create',
-                            style: TextStyle(
+                          child: Text(
+                            buttonText,
+                            style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.3,
@@ -1526,7 +1879,10 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                 duration: const Duration(milliseconds: 300),
                 curve: Curves.easeOutBack,
                 builder: (context, scale, child) {
-                  return Transform.scale(scale: scale, child: child);
+                  return Transform.scale(
+                    scale: scale,
+                    child: child,
+                  );
                 },
                 child: Container(
                   width: 290,
@@ -1535,11 +1891,15 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                     color: _panelColor,
                     borderRadius: BorderRadius.circular(23),
                     border: Border.all(
-                      color: _activeColor.withValues(alpha: 0.30),
+                      color: _activeColor.withValues(
+                        alpha: 0.30,
+                      ),
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.25),
+                        color: Colors.black.withValues(
+                          alpha: 0.25,
+                        ),
                         blurRadius: 30,
                         spreadRadius: 3,
                       ),
@@ -1553,9 +1913,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                         title: 'Profile',
                         onTap: _closeAccountMenu,
                       ),
-
                       const SizedBox(height: 10),
-
                       _buildAccountMenuItem(
                         icon: Icons.logout_rounded,
                         title: 'Logout',
@@ -1579,8 +1937,9 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     required VoidCallback onTap,
     bool isLogout = false,
   }) {
-    final Color foregroundColor =
-        isLogout ? const Color(0xFFFF7777) : _textColor;
+    final Color foregroundColor = isLogout
+        ? const Color(0xFFFF7777)
+        : _textColor;
 
     return Material(
       color: Colors.transparent,
@@ -1589,7 +1948,10 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
         borderRadius: BorderRadius.circular(15),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 16),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 15,
+            vertical: 16,
+          ),
           decoration: BoxDecoration(
             color: _isDarkMode
                 ? Colors.white.withValues(alpha: 0.055)
@@ -1598,10 +1960,12 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 23, color: foregroundColor),
-
+              Icon(
+                icon,
+                size: 23,
+                color: foregroundColor,
+              ),
               const SizedBox(width: 14),
-
               Text(
                 title,
                 style: TextStyle(
@@ -1610,13 +1974,13 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   color: foregroundColor,
                 ),
               ),
-
               const Spacer(),
-
               Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 14,
-                color: foregroundColor.withValues(alpha: 0.55),
+                color: foregroundColor.withValues(
+                  alpha: 0.55,
+                ),
               ),
             ],
           ),
