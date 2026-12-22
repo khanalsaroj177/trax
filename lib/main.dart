@@ -720,7 +720,7 @@ class _MyAppState extends State<MyApp>
     return Tooltip(
       message: 'Delete task',
       child: Material(
-        color: Colors.transparent,
+        color: _backgroundColor,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -730,25 +730,23 @@ class _MyAppState extends State<MyApp>
             height: 36,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFFFF7777),
-                  Color(0xFFE83E50),
-                  Color(0xFFB91F38),
-                ],
+              color: _backgroundColor,
+              border: Border.all(
+                color: const Color(0xFFFF5265).withValues(alpha: 0.55),
+                width: 1,
               ),
-              border: Border.all(color: const Color(0xFFFFA0A0)),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFFF4055).withValues(alpha: 0.3),
-                  blurRadius: 10,
+                  color: const Color(0xFFFF4055).withValues(alpha: 0.18),
+                  blurRadius: 8,
                 ),
               ],
             ),
-            child: const Icon(Icons.delete_outline_rounded,
-                color: Colors.white, size: 22),
+            child: const Icon(
+              Icons.delete_outline_rounded,
+              color: Color(0xFFFF4055),
+              size: 22,
+            ),
           ),
         ),
       ),
@@ -1254,44 +1252,31 @@ class _MyAppState extends State<MyApp>
     return Tooltip(
       message: 'Delete project',
       child: Material(
-        color: Colors.transparent,
+        color: _backgroundColor,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
-
-          // CHANGED: Open confirmation instead of deleting.
           onTap: _openDeleteConfirmation,
-
           child: Container(
             width: 44,
             height: 44,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFFFF7777),
-                  Color(0xFFE83E50),
-                  Color(0xFFB91F38),
-                ],
-              ),
+              color: _backgroundColor,
               border: Border.all(
-                color: const Color(0xFFFFA0A0),
-                width: 1.3,
+                color: const Color(0xFFFF5265).withValues(alpha: 0.55),
+                width: 1,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFFF4055)
-                      .withValues(alpha: 0.35),
-                  blurRadius: 14,
-                  spreadRadius: 1,
+                  color: const Color(0xFFFF4055).withValues(alpha: 0.18),
+                  blurRadius: 8,
                 ),
               ],
             ),
             child: const Icon(
               Icons.delete_outline_rounded,
-              color: Colors.white,
+              color: Color(0xFFFF4055),
               size: 25,
             ),
           ),
@@ -1520,7 +1505,12 @@ class _MyAppState extends State<MyApp>
               ),
             ),
           ),
-          if (revealed) _buildTaskDeleteButton(task),
+          if (revealed)
+            SizedBox(
+              width: 42,
+              height: 44,
+              child: Center(child: _buildTaskDeleteButton(task)),
+            ),
           if (_selectedIndex == 0) ...[
             actionButton(
               icon: Icons.access_time_rounded,
