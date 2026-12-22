@@ -51,7 +51,13 @@ class _TraxTask {
   final String id;
   final String name;
   int status;
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'status': status};
+  String note = '';
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'status': status,
+    'note': note,
+  };
   factory _TraxTask.fromJson(Map<String, dynamic> json) {
     final rawStatus = json['status'];
     final status = rawStatus is int ? rawStatus : 0;
@@ -61,7 +67,7 @@ class _TraxTask {
           DateTime.now().microsecondsSinceEpoch.toString(),
       name: json['name']?.toString() ?? '',
       status: status >= 0 && status <= 2 ? status : 0,
-    );
+    )..note = (json['note']?.toString() ?? '').characters.take(1000).toString();
   }
 }
 
@@ -88,6 +94,8 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
   bool _insideProject = false;
   bool _showProjectDelete = false;
   String? _revealedTaskId;
+  _TraxTask? _editingNote;
+  final TextEditingController _noteController = TextEditingController();
   bool _showDeleteConfirmation = false;
   String? _projectPendingDeletion;
   int _selectedIndex = -1;
@@ -610,6 +618,7 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
     _clockController.dispose();
     _projectController.dispose();
     _taskController.dispose();
+    _noteController.dispose();
     _projectScrollController.dispose();
     super.dispose();
   }
@@ -638,11 +647,14 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: _insideProject
+                  child: _editingNote != null
+                      ? _buildNotePage()
+                      : _insideProject
                       ? _buildProjectPage()
                       : _buildProjectSelectionPage(),
                 ),
-                Positioned(top: 0, right: 5, child: _buildThemeButton()),
+                if (_editingNote == null)
+                  Positioned(top: 0, right: 5, child: _buildThemeButton()),
                 if (!_insideProject)
                   Positioned(
                     right: 18,
@@ -657,7 +669,9 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             ),
           ),
         ),
-        bottomNavigationBar: _buildBottomNavigation(),
+        bottomNavigationBar: _editingNote == null
+            ? _buildBottomNavigation()
+            : null,
       ),
     );
   }
@@ -1132,6 +1146,27 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
                   height: 44,
                   child: Center(child: _buildTaskDeleteButton(task)),
                 ),
+              Tooltip(
+                message: 'Task note',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _openNote(task),
+                    child: SizedBox(
+                      width: 42,
+                      height: 44,
+                      child: Icon(
+                        Icons.edit_note_rounded,
+                        size: 30,
+                        color: task.note.isEmpty
+                            ? _activeColor.withValues(alpha: 0.75)
+                            : _activeColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               if (_selectedIndex == 0) ...[
                 actionButton(
                   icon: Icons.access_time_rounded,
@@ -1175,6 +1210,102 @@ class _MyAppState extends State<MyApp> with TickerProviderStateMixin {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _openNote(_TraxTask task) {
+    _noteController.text = task.note;
+    setState(() {
+      _revealedTaskId = null;
+      _editingNote = task;
+    });
+  }
+
+  void _closeNote() {
+    final task = _editingNote;
+    if (task == null) return;
+    task.note = _noteController.text;
+    FocusScope.of(context).unfocus();
+    setState(() => _editingNote = null);
+    _saveProjects();
+  }
+
+  Widget _buildNotePage() {
+    final task = _editingNote!;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _closeNote();
+      },
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 5, 18, 12),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back to tasks',
+                  onPressed: _closeNote,
+                  icon: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: _textColor,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    task.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 25,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.7,
+                      color: _textColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: TextField(
+                controller: _noteController,
+                maxLength: 1000,
+                maxLines: null,
+                expands: true,
+                keyboardType: TextInputType.multiline,
+                textAlignVertical: TextAlignVertical.top,
+                style: TextStyle(color: _textColor, fontSize: 16, height: 1.4),
+                decoration: InputDecoration(
+                  hintText: 'Write a note...',
+                  hintStyle: TextStyle(color: _inactiveColor),
+                  filled: true,
+                  fillColor: _panelColor,
+                  contentPadding: const EdgeInsets.all(16),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: _inactiveColor.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: _activeColor),
+                  ),
+                  counterText: '',
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
