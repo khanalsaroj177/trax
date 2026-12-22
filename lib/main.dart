@@ -135,6 +135,9 @@ class _MyAppState extends State<MyApp>
   // Swipe-to-delete state.
   bool _showProjectDelete = false;
 
+  // Currently revealed task delete action (shared across all three pages).
+  String? _revealedTaskId;
+
   // NEW: Project awaiting confirmation.
   bool _showDeleteConfirmation = false;
   String? _projectPendingDeletion;
@@ -592,12 +595,14 @@ class _MyAppState extends State<MyApp>
 
     setState(() {
       _selectedIndex = index;
+      _revealedTaskId = null;
     });
   }
 
   void _goBackToProjects() {
     setState(() {
       _insideProject = false;
+      _revealedTaskId = null;
       _selectedIndex = -1;
       _showProjectDelete = false;
     });
@@ -682,10 +687,72 @@ class _MyAppState extends State<MyApp>
     if (index == -1) return;
 
     setState(() {
+      _revealedTaskId = null;
       tasks[index].status = newStatus;
     });
 
     await _saveProjects();
+  }
+
+  void _revealTaskDelete(_TraxTask task) {
+    if (_revealedTaskId == task.id) return;
+    setState(() => _revealedTaskId = task.id);
+  }
+
+  void _hideTaskDelete() {
+    if (_revealedTaskId == null) return;
+    setState(() => _revealedTaskId = null);
+  }
+
+  Future<void> _deleteTask(_TraxTask task) async {
+    if (!_insideProject || _projects.isEmpty) return;
+    final project = _projects[_selectedProjectIndex];
+    final tasks = _tasksByProject[project];
+    if (tasks == null || !tasks.any((item) => item.id == task.id)) return;
+    setState(() {
+      tasks.removeWhere((item) => item.id == task.id);
+      _revealedTaskId = null;
+    });
+    await _saveProjects();
+  }
+
+  Widget _buildTaskDeleteButton(_TraxTask task) {
+    return Tooltip(
+      message: 'Delete task',
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => _deleteTask(task),
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFFFF7777),
+                  Color(0xFFE83E50),
+                  Color(0xFFB91F38),
+                ],
+              ),
+              border: Border.all(color: const Color(0xFFFFA0A0)),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFFF4055).withValues(alpha: 0.3),
+                  blurRadius: 10,
+                ),
+              ],
+            ),
+            child: const Icon(Icons.delete_outline_rounded,
+                color: Colors.white, size: 22),
+          ),
+        ),
+      ),
+    );
   }
 
   // =========================================================
@@ -1407,7 +1474,19 @@ class _MyAppState extends State<MyApp>
       );
     }
 
-    return Container(
+    final revealed = _revealedTaskId == task.id;
+    return TapRegion(
+      onTapOutside: (_) {
+        if (_revealedTaskId == task.id) _hideTaskDelete();
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragEnd: (details) {
+          _revealTaskDelete(task);
+        },
+        onLongPress: () => _revealTaskDelete(task),
+        onTap: revealed ? _hideTaskDelete : null,
+        child: Container(
       constraints: const BoxConstraints(minHeight: 58),
       padding: const EdgeInsets.symmetric(
         horizontal: 9,
@@ -1441,6 +1520,8 @@ class _MyAppState extends State<MyApp>
               ),
             ),
           ),
+          if (revealed && _selectedIndex != 2)
+            _buildTaskDeleteButton(task),
           if (_selectedIndex == 0) ...[
             actionButton(
               icon: Icons.access_time_rounded,
@@ -1474,6 +1555,7 @@ class _MyAppState extends State<MyApp>
               destination: 0,
               color: _activeColor,
             ),
+            if (revealed) _buildTaskDeleteButton(task),
             actionButton(
               icon: Icons.access_time_rounded,
               tooltip: 'Move to On Progress',
@@ -1482,6 +1564,8 @@ class _MyAppState extends State<MyApp>
             ),
           ],
         ],
+      ),
+        ),
       ),
     );
   }
