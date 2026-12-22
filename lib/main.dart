@@ -1520,8 +1520,7 @@ class _MyAppState extends State<MyApp>
               ),
             ),
           ),
-          if (revealed && _selectedIndex != 2)
-            _buildTaskDeleteButton(task),
+          if (revealed) _buildTaskDeleteButton(task),
           if (_selectedIndex == 0) ...[
             actionButton(
               icon: Icons.access_time_rounded,
@@ -1555,7 +1554,6 @@ class _MyAppState extends State<MyApp>
               destination: 0,
               color: _activeColor,
             ),
-            if (revealed) _buildTaskDeleteButton(task),
             actionButton(
               icon: Icons.access_time_rounded,
               tooltip: 'Move to On Progress',
